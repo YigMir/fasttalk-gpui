@@ -1,0 +1,58 @@
+[package]
+name = "gpui-fast-wgpu"
+version = "0.1.17"
+edition = "2024"
+authors = ["Longbridge"]
+description = "gpui_wgpu: GPUI with gpui-fast rendering and layout optimizations (Fast Talk vendored)"
+repository = "https://github.com/longbridge/gpui-fast"
+homepage = "https://github.com/longbridge/gpui-fast"
+license = "Apache-2.0"
+readme = "README.md"
+publish = false
+build = false
+autoexamples = false
+autobenches = false
+
+[lib]
+name = "gpui_wgpu"
+path = "src/gpui_wgpu.rs"
+doctest = false
+
+[lints.rust.unexpected_cfgs]
+level = "allow"
+priority = 0
+
+[features]
+default = []
+bench-support = ["gpui/bench-support", "dep:image"]
+font-kit = ["dep:font-kit"]
+test-support = ["gpui/test-support", "dep:image"]
+
+[dependencies]
+anyhow = "1.0.86"
+bytemuck = "1"
+collections = { package = "gpui-pre-collections", version = "=0.3.12" }
+cosmic-text = "0.19.0"
+etagere = "0.2"
+font-kit = { package = "zed-font-kit", version = "0.14.1-zed", default-features = false, optional = true }
+gpui = { package = "gpui-fast", version = "^0.1.17", default-features = false }
+gpui_util = { package = "gpui-pre-util", version = "=0.3.12" }
+image = { version = "0.25.1", default-features = false, features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"], optional = true }
+itertools = "0.14.0"
+log = { version = "0.4", default-features = false, features = ["std"] }
+parking_lot = "0.12.1"
+profiling = "1"
+raw-window-handle = "0.6"
+smallvec = { version = "1.6", features = ["union", "const_new"] }
+swash = "0.2.6"
+unicode-bidi = { version = "0.3.18", default-features = false, features = ["hardcoded-data"] }
+unicode-segmentation = "1.10"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu"] }
+
+[target.'cfg(not(any(target_os = "linux", target_os = "freebsd")))'.dependencies]
+wgpu = { version = "=30.0.1", default-features = true }
+
+[dev-dependencies]
+naga = { workspace = true }

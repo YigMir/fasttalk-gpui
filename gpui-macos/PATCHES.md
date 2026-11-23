@@ -1,0 +1,40 @@
+# Vendored `gpui-macos` Patches (Fast Talk Windows & Linux Port)
+
+Upstream baseline: `Rhein-Industries/gpui-macos` @ `8e27a49` (2026)
+
+1. **M1 — `gpui-fast` Unconditional Engine Wiring & `gpui-pre` Removal**
+   - `Cargo.toml`, `vendor/gpui-{kit,base,component,kit-assets}/Cargo.toml`, and `src/lib.rs`:
+     removed `[workspace]` / `[profile.*]`, stripped legacy `gpui-pre` / `gpui-pre-platform` /
+     `gpui-pre-web` / `gpui-fast-web` / `gpui-pre-reqwest`, wired `gpui-fast = "=0.1.17"`,
+     `gpui-fast-platform = "=0.1.17"`, `gpui-fast-macros = "=0.1.17"` with
+     `windows-manifest-provided-by-host`, and reconciled `gpui-pre-sum-tree` to `=0.3.12`.
+
+2. **M2 — Portable Typography & Windows/Linux Accessibility Reads**
+   - `src/input.rs`: replaced `"Helvetica Neue"` masked-input font with `"Inter"`.
+   - `src/theme.rs`: replaced `".SystemUIFont"` / platform mono defaults with `"Inter"` and
+     `"Geist Mono"`, and implemented `Theme::read_accessibility()` for Windows
+     (`EnableTransparency` registry + `SPI_GETHIGHCONTRAST`) and Linux (`ashpd` portal with bounded
+     timeout + `FT_REDUCE_TRANSPARENCY` / `FT_HIGH_CONTRAST` / `GTK_THEME` fallbacks).
+
+3. **M3 — Pluggable `PlatformGlassHost` Hook**
+   - `src/native.rs` & `src/native/panel.rs`: added `PlatformGlassHost`, `PlatformGlassPopup`, and
+     `set_platform_glass_host(...)` so `ft-glass` handles `glass_available`, `is_glass_popup`,
+     `NativeGlass` underlays, and `install_glass_popup` / `GlassPanel` on Windows and Linux while
+     preserving headless test defaults when no host is registered.
+   - `NativeGlass::render` stores `children` on `NativeGlass` and emits the underlay `canvas(...)`
+     before children so non-macOS frosted underlays paint underneath toolbar/sidebar icons.
+
+4. **M4 — Theme & Glass Root Cooperation**
+   - `src/window.rs` & `Cargo.toml`: aligned `WindowStyle` and OS accessibility/window feature
+     dependencies for Windows and Linux compositing.
+
+5. **M5 — `gpui-fast 0.1.17` API & All-Target Test Alignment**
+   - Removed 15 redundant `impl IntoElement` (`type Element = Self`) blocks in `gpui-component` and
+     `Scrollbar` test `Probe` in `gpui-base/src/scrollbar.rs`.
+   - Updated `.secondary(cx)`, `Modifiers::secondary_key(cx)`, `Keystroke::parse_with_os`,
+     `.unparse(HOST_OS)`, `ScrollEvent` (`PlatformInput::Scroll` + `..Default::default()`), and
+     static `cmd-`/`ctrl-` `KeyBinding::new` splits (`gpui-base`, `gpui-component`,
+     `examples/gallery/app.rs`).
+   - Updated integration test/bench `extern crate` aliases and inline/relative asset fixtures in
+     `gpui-macos/tests`, `gpui-kit/tests`, `gpui-kit-assets/tests`, `gpui-base`, and
+     `gpui-component` so `cargo check --workspace --all-targets` builds cleanly.
