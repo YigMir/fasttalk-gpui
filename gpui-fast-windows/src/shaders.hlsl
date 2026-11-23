@@ -125,14 +125,28 @@ float4 distance_from_clip_rect_transformed(float2 unit_vertex, Bounds bounds, Bo
     return distance_from_clip_rect_impl(transformed, clip_bounds);
 }
 
-// Convert linear RGB to sRGB
+// Convert linear RGB to sRGB (IEC 61966-2-1, matching WGSL)
 float3 linear_to_srgb(float3 color) {
-    return pow(color, float3(1.0 / 2.2, 1.0 / 2.2, 1.0 / 2.2));
+    float3 clamped = max(color, float3(0.0, 0.0, 0.0));
+    float3 lower = clamped * 12.92;
+    float3 higher = 1.055 * pow(clamped, float3(1.0 / 2.4, 1.0 / 2.4, 1.0 / 2.4)) - 0.055;
+    return float3(
+        clamped.r < 0.0031308 ? lower.r : higher.r,
+        clamped.g < 0.0031308 ? lower.g : higher.g,
+        clamped.b < 0.0031308 ? lower.b : higher.b
+    );
 }
 
-// Convert sRGB to linear RGB
+// Convert sRGB to linear RGB (IEC 61966-2-1, matching WGSL)
 float3 srgb_to_linear(float3 color) {
-    return pow(color, float3(2.2, 2.2, 2.2));
+    float3 clamped = max(color, float3(0.0, 0.0, 0.0));
+    float3 lower = clamped / 12.92;
+    float3 higher = pow((clamped + 0.055) / 1.055, float3(2.4, 2.4, 2.4));
+    return float3(
+        clamped.r < 0.04045 ? lower.r : higher.r,
+        clamped.g < 0.04045 ? lower.g : higher.g,
+        clamped.b < 0.04045 ? lower.b : higher.b
+    );
 }
 
 /// Hsla to linear RGBA conversion.

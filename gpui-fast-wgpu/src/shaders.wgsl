@@ -1411,7 +1411,8 @@ fn vs_backdrop_blur(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
 
 fn sample_backdrop_rgba(uv: vec2<f32>) -> vec4<f32> {
     let clamped = clamp(uv, vec2<f32>(0.0005), vec2<f32>(0.9995));
-    return textureSampleLevel(t_sprite, s_sprite, clamped, 0.0);
+    let raw = textureSampleLevel(t_sprite, s_sprite, clamped, 0.0);
+    return vec4<f32>(srgb_to_linear(max(raw.rgb, vec3<f32>(0.0))), raw.a);
 }
 
 @fragment
