@@ -7,7 +7,9 @@ Upstream baseline: `Rhein-Industries/gpui-macos` @ `8e27a49` (2026)
      removed `[workspace]` / `[profile.*]`, stripped legacy `gpui-pre` / `gpui-pre-platform` /
      `gpui-pre-web` / `gpui-fast-web` / `gpui-pre-reqwest`, wired `gpui-fast = "=0.1.17"`,
      `gpui-fast-platform = "=0.1.17"`, `gpui-fast-macros = "=0.1.17"` with
-     `windows-manifest-provided-by-host`, and reconciled `gpui-pre-sum-tree` to `=0.3.12`.
+     `windows-manifest-provided-by-host`, reconciled `gpui-pre-sum-tree` to `=0.3.12`, and
+     stripped unused optional `cpal 0.15.3` / `speech` deps from `gpui-component` so `ft-audio`
+     owns the sole `cpal 0.18` (`links = "alsa"`) resolution cleanly.
 
 2. **M2 — Portable Typography & Windows/Linux Accessibility Reads**
    - `src/input.rs`: replaced `"Helvetica Neue"` masked-input font with `"Inter"`.
