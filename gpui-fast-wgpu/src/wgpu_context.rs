@@ -137,7 +137,11 @@ impl WgpuContext {
         config: &WgpuSurfaceConfig,
         compositor_gpu: Option<CompositorGpuHint>,
     ) -> anyhow::Result<Self> {
+        // A window's first context: without one the window stays empty, and no logger may be
+        // installed yet, so the error also goes to stderr. Device-loss recovery retries every frame
+        // through `new_rejecting_software` and only logs.
         Self::new_with_options(instance, surface, config, compositor_gpu, false)
+            .inspect_err(report_cannot_draw)
     }
 
     #[cfg(not(target_family = "wasm"))]
@@ -486,8 +490,15 @@ impl WgpuContext {
 
     #[cfg(not(target_family = "wasm"))]
     pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
+        // WGPU_BACKEND, read as wgpu's own tools read it ("vulkan", "gl" or a comma list), replaces
+        // the backends: WGPU_BACKEND=gl where a driver's Vulkan configures the surface and then
+        // paints nothing.
+        let backends = (wgpu::Backends::VULKAN | wgpu::Backends::GL).with_env();
+        if wgpu::Backends::from_env().is_some() {
+            log::info!("WGPU_BACKEND sets the graphics backends to {backends:?}");
+        }
         wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
+            backends,
             flags: wgpu::InstanceFlags::default(),
             backend_options: wgpu::BackendOptions::default(),
             memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
@@ -542,6 +553,21 @@ impl WgpuContext {
 
         Self::sort_adapters(&mut adapters, device_id_filter, compositor_gpu);
 
+        // With only CPU adapters (Mesa's llvmpipe for GL and lavapipe for Vulkan: a VM without 3D,
+        // a missing GPU driver) GL goes first: lavapipe's Vulkan in Mesa 22.3 and 23.2 configures
+        // the surface and then paints nothing, while llvmpipe's GL paints on every Mesa tested
+        // (22.3, 23.2, 25.2). The sort is stable, so the earlier order holds within each group.
+        if adapters
+            .iter()
+            .all(|adapter| adapter.get_info().device_type == wgpu::DeviceType::Cpu)
+            && adapters
+                .iter()
+                .any(|adapter| adapter.get_info().backend == wgpu::Backend::Gl)
+        {
+            adapters.sort_by_key(|adapter| adapter.get_info().backend != wgpu::Backend::Gl);
+            log::info!("Only software adapters: trying GL before Vulkan");
+        }
+
         // Log all available adapters (in sorted order)
         log::info!("Found {} GPU adapter(s):", adapters.len());
         for adapter in &adapters {
@@ -557,6 +583,7 @@ impl WgpuContext {
         }
 
         // Test each adapter by creating a device and configuring the surface
+        let mut failures = Vec::new();
         for adapter in adapters {
             let info = adapter.get_info();
 
@@ -566,6 +593,10 @@ impl WgpuContext {
                     info.name,
                     info.backend
                 );
+                failures.push(format!(
+                    "{} ({:?}): a software renderer, skipped (FT_ALLOW_SOFTWARE_RENDERER=1 allows it)",
+                    info.name, info.backend
+                ));
                 continue;
             }
 
@@ -593,11 +624,15 @@ impl WgpuContext {
                         info.backend,
                         e
                     );
+                    failures.push(format!("{} ({:?}): {e}", info.name, info.backend));
                 }
             }
         }
 
-        anyhow::bail!("No GPU adapter found that can configure the display surface")
+        anyhow::bail!(
+            "No GPU adapter found that can configure the display surface: {}",
+            failures.join("; ")
+        )
     }
 
     /// Sort adapters into a single priority order. Tiers (from highest to lowest):
@@ -757,6 +792,17 @@ impl WgpuContext {
     pub fn errors(&self) -> &Arc<DeviceErrorState> {
         &self.errors
     }
+}
+
+/// Writes to stderr why a window's first graphics context could not be made: no surface, or no
+/// adapter that can configure it. Then nothing can paint, and no logger may exist yet.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn report_cannot_draw(error: &anyhow::Error) {
+    eprintln!(
+        "Cannot draw the window: {error:#}. WGPU_BACKEND=gl or WGPU_BACKEND=vulkan chooses the \
+         graphics backend (WGPU_BACKEND is {}).",
+        std::env::var("WGPU_BACKEND").as_deref().unwrap_or("unset")
+    );
 }
 
 #[cfg(not(target_family = "wasm"))]

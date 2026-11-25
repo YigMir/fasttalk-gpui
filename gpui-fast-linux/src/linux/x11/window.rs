@@ -1065,6 +1065,43 @@ impl X11Window {
 }
 
 impl X11WindowStatePtr {
+    /// Gives AccessKit the window's bounds on the screen. AT-SPI's screen extents are an element's window extents plus
+    /// the inner origin set here (accesskit_atspi_common), which is zero until it is set: screen extents then equal
+    /// window extents, and a screen reader (or a test's pointer) aims at the wrong place. The origin comes from the X
+    /// server (TranslateCoordinates to the root): the ConfigureNotify origin in `state.bounds` is relative to the
+    /// window manager's frame unless the event is synthetic. (Fast Talk stream A21.)
+    fn update_accesskit_bounds(&self) {
+        let root = self.state.borrow().x_root_window;
+        let Some(origin) = get_reply(
+            || "X11 TranslateCoordinates for the accessibility bounds failed.",
+            self.xcb.translate_coordinates(self.x_window, root, 0, 0),
+        )
+        .log_err() else {
+            return;
+        };
+        let mut state = self.state.borrow_mut();
+        let [left, right, top, bottom] = state.last_insets;
+        let x = f64::from(origin.dst_x);
+        let y = f64::from(origin.dst_y);
+        let width = f64::from(f32::from(state.bounds.size.width) * state.scale_factor);
+        let height = f64::from(f32::from(state.bounds.size.height) * state.scale_factor);
+        let outer = accesskit::Rect {
+            x0: x,
+            y0: y,
+            x1: x + width,
+            y1: y + height,
+        };
+        let inner = accesskit::Rect {
+            x0: x + f64::from(left),
+            y0: y + f64::from(top),
+            x1: x + width - f64::from(right),
+            y1: y + height - f64::from(bottom),
+        };
+        if let Some(adapter) = state.accesskit_adapter.as_mut() {
+            adapter.set_root_window_bounds(outer, inner);
+        }
+    }
+
     pub fn should_close(&self) -> bool {
         let mut cb = self.callbacks.borrow_mut();
         if let Some(mut should_close) = cb.should_close.take() {
@@ -1362,6 +1399,9 @@ impl X11WindowStatePtr {
         if !is_resize && let Some(ref mut fun) = callbacks.moved {
             fun();
         }
+        drop(callbacks);
+        // a move or a resize: the accessibility tree's screen extents follow the window
+        self.update_accesskit_bounds();
 
         Ok(())
     }
@@ -2095,6 +2135,7 @@ impl PlatformWindow for X11Window {
             accesskit_unix::Adapter::new(activation_handler, action_handler, deactivation_handler);
 
         self.0.state.borrow_mut().accesskit_adapter = Some(adapter);
+        self.0.update_accesskit_bounds();
     }
 
     fn a11y_tree_update(&self, tree_update: accesskit::TreeUpdate) {
@@ -2105,33 +2146,7 @@ impl PlatformWindow for X11Window {
     }
 
     fn a11y_update_window_bounds(&self) {
-        let mut state = self.0.state.borrow_mut();
-        let scale = state.scale_factor;
-        let bounds = state.bounds;
-        let [left, right, top, bottom] = state.last_insets;
-
-        let x = f32::from(bounds.origin.x);
-        let y = f32::from(bounds.origin.y);
-        let width = f32::from(bounds.size.width);
-        let height = f32::from(bounds.size.height);
-
-        let outer = accesskit::Rect {
-            x0: (x * scale) as f64,
-            y0: (y * scale) as f64,
-            x1: ((x + width) * scale) as f64,
-            y1: ((y + height) * scale) as f64,
-        };
-
-        let inner = accesskit::Rect {
-            x0: (x * scale) as f64 + left as f64,
-            y0: (y * scale) as f64 + top as f64,
-            x1: ((x + width) * scale) as f64 - right as f64,
-            y1: ((y + height) * scale) as f64 - bottom as f64,
-        };
-
-        if let Some(adapter) = state.accesskit_adapter.as_mut() {
-            adapter.set_root_window_bounds(outer, inner);
-        }
+        self.0.update_accesskit_bounds();
     }
 }
 

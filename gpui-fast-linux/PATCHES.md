@@ -10,3 +10,9 @@
 2. `src/linux/x11/window.rs`:
    - Added `_KDE_NET_WM_BLUR_BEHIND_REGION` atom and implemented `PlatformWindow::set_blur_regions`
      to write/clear physical-pixel `CARDINAL` rectangles for selective compositor blur behind HUDs.
+3. `src/linux/x11/window.rs` (Fast Talk stream A21):
+   - `X11WindowStatePtr::update_accesskit_bounds()` gives AccessKit the window's bounds on the screen
+     (the client window's root origin from TranslateCoordinates, its size, the frame insets), after
+     `a11y_init`, after every move or resize in `set_bounds`, and from `a11y_update_window_bounds()`.
+     Nothing called `a11y_update_window_bounds()`, so every AT-SPI screen extent equalled its window
+     extent; ConfigureNotify's origin is relative to the window manager's frame unless synthetic.

@@ -336,11 +336,15 @@ impl WgpuRenderer {
         // Safety: The caller guarantees that the window handle is valid for the
         // lifetime of this renderer. In practice, the RawWindow struct is created
         // from the native window handles and the surface is dropped before the window.
-        let surface = unsafe {
-            instance
-                .create_surface_unsafe(target)
-                .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))?
-        };
+        let surface = unsafe { instance.create_surface_unsafe(target) }
+            .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))
+            .inspect_err(|error| {
+                // no driver can make a surface (no Vulkan driver, no EGL): for the window's first
+                // context this goes to stderr too, as `WgpuContext::new`'s errors do
+                if gpu_context.borrow().is_none() {
+                    crate::wgpu_context::report_cannot_draw(error);
+                }
+            })?;
 
         crate::fast::wgpu_context::note_gpu_context(&gpu_context);
         let mut ctx_ref = gpu_context.borrow_mut();
