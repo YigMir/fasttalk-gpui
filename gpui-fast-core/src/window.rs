@@ -7571,6 +7571,27 @@ impl Window {
             .push((action, Box::new(listener)));
     }
 
+    /// Builds the accessibility tree from the next frame on, as an assistive technology's
+    /// activation does, for in-process automation (Fast Talk's control channel). Assistive
+    /// technology that disconnects turns it off again, so callers ask per use.
+    pub fn request_a11y_tree(&mut self) {
+        self.a11y.active_flag.store(true, SeqCst);
+        self.refresh();
+    }
+
+    /// The accessibility tree of the last frame that built one.
+    pub fn a11y_tree(&self) -> Option<&accesskit::TreeUpdate> {
+        self.a11y.debug.last_tree_update.as_ref()
+    }
+
+    /// Performs an accessibility action as assistive technology would: the node's registered
+    /// listener, else the built-in handling (`Click` at the node's centre, `Focus` on its focus
+    /// handle).
+    #[cfg(not(target_family = "wasm"))]
+    pub fn perform_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
+        self.handle_a11y_action(request, cx);
+    }
+
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
         // Take listeners out temporarily so the closures can borrow Window

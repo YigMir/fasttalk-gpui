@@ -23,3 +23,4 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d` (`gpui-fas
      fallbacks to `"Inter"`/`"Geist Mono"`, and pointed `svg_renderer` bundled font helpers and
      tests to `desktop/assets/fonts/` (`Inter-Regular.ttf`, `Newsreader-Regular.ttf`,
      `GeistMono-Regular.ttf`).
+7. `src/window.rs`: Added `Window::request_a11y_tree`, `Window::a11y_tree` and `Window::perform_a11y_action` (Fast Talk's control channel asks for the AccessKit tree per command, reads the last update and performs an action through `handle_a11y_action`, which stays `pub(crate)`).
