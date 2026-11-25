@@ -922,6 +922,10 @@ impl PlatformWindow for WindowsWindow {
         }
     }
 
+    fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
+        set_window_input_region(self.0.hwnd, self.state.scale_factor.get(), region);
+    }
+
     fn minimize(&self) {
         unsafe { ShowWindowAsync(self.0.hwnd, SW_MINIMIZE).ok().log_err() };
     }
@@ -1688,6 +1692,47 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
         unsafe { SetPropW(hwnd, w!("NonRudeHWND"), Some(HANDLE(1 as _))) }.log_err();
     } else {
         unsafe { RemovePropW(hwnd, w!("NonRudeHWND")) }.log_err();
+    }
+}
+
+/// Restricts the window's pointer input to `region` (logical pixels, client coordinates) with a
+/// window region. A point outside a window region is not part of the window: the system hit-tests
+/// the window below instead, whichever process owns it (`HTTRANSPARENT` from `WM_NCHITTEST` only
+/// reaches windows of the same thread), and the window draws nothing there. `Some(&[])` takes no
+/// input and shows nothing; `None` removes the region, so the whole window takes input again.
+fn set_window_input_region(hwnd: HWND, scale_factor: f32, region: Option<&[Bounds<Pixels>]>) {
+    let Some(rects) = region else {
+        unsafe { SetWindowRgn(hwnd, None, true) };
+        return;
+    };
+    // `SetWindowRgn` counts from the window's top-left corner, the client area may be inset from it.
+    let mut client_origin = POINT { x: 0, y: 0 };
+    let mut window_rect = RECT::default();
+    let located = unsafe {
+        ClientToScreen(hwnd, &mut client_origin).as_bool()
+            && GetWindowRect(hwnd, &mut window_rect).is_ok()
+    };
+    if !located {
+        return;
+    }
+    let dx = client_origin.x - window_rect.left;
+    let dy = client_origin.y - window_rect.top;
+    let to_device = |logical: Pixels| (f32::from(logical) * scale_factor).round() as i32;
+    unsafe {
+        let union = CreateRectRgn(0, 0, 0, 0);
+        for rect in rects {
+            let left = to_device(rect.origin.x) + dx;
+            let top = to_device(rect.origin.y) + dy;
+            let right = to_device(rect.origin.x + rect.size.width) + dx;
+            let bottom = to_device(rect.origin.y + rect.size.height) + dy;
+            let part = CreateRectRgn(left, top, right, bottom);
+            CombineRgn(Some(union), Some(union), Some(part), RGN_OR);
+            let _ = DeleteObject(part.into());
+        }
+        // The system owns the region once the call succeeds; on failure it is still ours.
+        if SetWindowRgn(hwnd, Some(union), true) == 0 {
+            let _ = DeleteObject(union.into());
+        }
     }
 }
 
