@@ -21,13 +21,3 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d` (`gpu
 3. `src/cosmic_text_system.rs`, `src/fast/layers/{tests.rs,rounded_clip_texture_tests.rs}`:
    - Pointed unit-test font fixtures to bundled `desktop/assets/fonts/` (`Inter` / `Geist Mono`),
      fixed `rounded_clip_fixtures.rs` path, and initialized `Harness::target()` backdrop fields.
-4. `src/wgpu_context.rs` (Fast Talk stream A21):
-   - `WgpuContext::instance` takes its backends from `WGPU_BACKEND` when it is set
-     (`Backends::with_env`, as wgpu's own tools read it), else Vulkan and GL as before.
-   - `select_adapter_and_device`: when every adapter is a CPU adapter (Mesa llvmpipe and lavapipe),
-     GL is tried before Vulkan: lavapipe's Vulkan in Mesa 22.3 and 23.2 configures the surface and
-     then paints nothing (Ubuntu 22.04, Debian 12), while llvmpipe's GL paints. The headless path
-     keeps `sort_adapters`' order. The choice is logged at info level.
-   - When no adapter can draw, the error names every adapter tried and why it failed, and
-     `WgpuContext::new` (a window's first context) also writes it to stderr, since no logger may
-     exist yet. Device-loss recovery (`new_rejecting_software`, retried every frame) only logs.
