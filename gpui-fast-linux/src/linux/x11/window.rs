@@ -798,6 +798,16 @@ impl X11WindowState {
                     Some((f32::from(size.width) as i32, f32::from(size.height) as i32));
             }
             size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
+            if !params.is_resizable {
+                // A window that does not resize is its opening size, as the Mac's fixed windows; a tiling
+                // window manager floats a window whose minimum and maximum sizes are equal.
+                let fixed = (
+                    f32::from(params.bounds.size.width) as i32,
+                    f32::from(params.bounds.size.height) as i32,
+                );
+                size_hints.min_size = Some(fixed);
+                size_hints.max_size = Some(fixed);
+            }
             check_reply(
                 || {
                     format!(
