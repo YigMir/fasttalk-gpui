@@ -8,8 +8,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::rems;
 use gpui_kit::{
     AnyElement, App, ElementId, Entity, Focusable, InteractiveElement, Interactivity, IntoElement,
-    MouseButton, ParentElement, RenderOnce, StatefulInteractiveElement, StyleRefinement, Styled,
-    Window, div,
+    MouseButton, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement,
+    StyleRefinement, Styled, Window, div,
 };
 
 /// A native single-line editor with optional, non-editable prefix and suffix slots.
@@ -96,6 +96,24 @@ fn frame(id: impl Into<ElementId>, focused: bool, cx: &App) -> InputBase {
         .styles(|s| s.focused(|s| s.border_color(t.accent).shadow(t.focus_shadow())))
 }
 
+/// The field's text as its accessible value: UI Automation reads `aria_value` (ValuePattern);
+/// AT-SPI reads the text of `TextRun` children (its Value interface is numeric only). `None`
+/// exposes nothing. Callers pass `Some` only while the accessibility tree is being read
+/// (`Window::is_a11y_active`) and never for a masked or secret field.
+fn expose_text(field: InputBase, text: Option<SharedString>) -> InputBase {
+    let Some(text) = text else { return field };
+    field.aria_value(text.clone()).a11y_synthetic_children(move |builder| {
+        for (index, line) in text.split_inclusive('\n').enumerate() {
+            let mut run = gpui_kit::accesskit::Node::new(gpui_kit::Role::TextRun);
+            run.set_value(line);
+            run.set_character_lengths(
+                line.chars().map(|c| c.len_utf8() as u8).collect::<Vec<u8>>(),
+            );
+            builder.push_child(builder.synthetic_node_id(index), run);
+        }
+    })
+}
+
 pub fn input(
     id: impl Into<ElementId>,
     state: &Entity<InputState>,
@@ -113,6 +131,7 @@ pub fn input(
     let native_mask_text = masked && !state.read(cx).value().is_empty();
     let focused = window.is_window_active() && state.read(cx).focus_handle(cx).is_focused(window);
     let target = state.clone();
+    let text = (!masked && window.is_a11y_active()).then(|| state.read(cx).value());
     let base = frame(id, focused, cx)
         .when(masked, |frame| frame.role(gpui_kit::Role::PasswordInput))
         .min_h(rems(1.5))
@@ -124,7 +143,7 @@ pub fn input(
             target.update(cx, |state, cx| state.focus(window, cx));
         });
     Input {
-        base,
+        base: expose_text(base, text),
         editor: BaseInput::new(state),
         prefix: None,
         suffix: None,
@@ -142,14 +161,15 @@ pub fn textarea(
     state.update(cx, |state, _| state.set_editor_style(style));
     let focused = window.is_window_active() && state.read(cx).focus_handle(cx).is_focused(window);
     let target = state.clone();
-    frame(id, focused, cx)
+    let text = window.is_a11y_active().then(|| state.read(cx).value());
+    let field = frame(id, focused, cx)
         .min_h(rems(6.))
         .line_height(gpui_kit::relative(1.4))
         .py(rems(0.3125))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             target.update(cx, |state, cx| state.focus(window, cx));
-        })
-        .child(Textarea::new(state))
+        });
+    expose_text(field, text).child(Textarea::new(state))
 }
 
 /// Numeric editing with native arrow-key stepping and stacked arrow buttons.
