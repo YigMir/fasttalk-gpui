@@ -841,6 +841,26 @@ impl X11WindowState {
                 )?;
             }
 
+            if let Some(app_id) = params.app_id.as_deref() {
+                // WM_CLASS (instance and class) before the window is mapped: window managers and
+                // taskbars group by it at map time, and a desktop file's StartupWMClass matches it.
+                let mut class = Vec::with_capacity(app_id.len() * 2 + 2);
+                class.extend(app_id.bytes());
+                class.push(0);
+                class.extend(app_id.bytes());
+                class.push(0);
+                check_reply(
+                    || "X11 ChangeProperty8 for WM_CLASS failed.",
+                    xcb.change_property8(
+                        xproto::PropMode::REPLACE,
+                        x_window,
+                        xproto::AtomEnum::WM_CLASS,
+                        xproto::AtomEnum::STRING,
+                        &class,
+                    ),
+                )?;
+            }
+
             let display = Rc::new(X11Display::new(xcb, scale_factor, x_screen_index)?);
 
             Ok(Self {
