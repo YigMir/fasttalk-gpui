@@ -1700,11 +1700,43 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
 /// the window below instead, whichever process owns it (`HTTRANSPARENT` from `WM_NCHITTEST` only
 /// reaches windows of the same thread), and the window draws nothing there. `Some(&[])` takes no
 /// input and shows nothing; `None` removes the region, so the whole window takes input again.
+/// Makes the window ignore the pointer altogether, or take it again. `WS_EX_LAYERED | WS_EX_TRANSPARENT` is the
+/// combination that both the system's hit test and UI Automation's point lookup skip: a window region only moves the
+/// system's hit test (UI Automation still names the window) and clips what the window draws.
+fn set_window_passthrough(hwnd: HWND, passthrough: bool) {
+    unsafe {
+        let ex_style = get_window_long(hwnd, GWL_EXSTYLE) as u32;
+        let passing = (WS_EX_LAYERED | WS_EX_TRANSPARENT).0;
+        let wanted = if passthrough {
+            ex_style | passing
+        } else {
+            ex_style & !passing
+        };
+        if wanted == ex_style {
+            return;
+        }
+        set_window_long(hwnd, GWL_EXSTYLE, wanted as isize);
+        if passthrough {
+            // Fully opaque: the layered style alone must not change how the window looks.
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+        }
+    }
+}
+
+/// `None`: the whole window takes input. `Some(&[])`: none of it does, and everything drawn stays visible.
+/// `Some(rects)`: only these rectangles take input (and only they are drawn: a window region clips the drawing).
+/// Each change is ordered so the window never takes input over more than the old or the new area in between.
 fn set_window_input_region(hwnd: HWND, scale_factor: f32, region: Option<&[Bounds<Pixels>]>) {
     let Some(rects) = region else {
         unsafe { SetWindowRgn(hwnd, None, true) };
+        set_window_passthrough(hwnd, false);
         return;
     };
+    if rects.is_empty() {
+        set_window_passthrough(hwnd, true);
+        unsafe { SetWindowRgn(hwnd, None, true) };
+        return;
+    }
     // `SetWindowRgn` counts from the window's top-left corner, the client area may be inset from it.
     let mut client_origin = POINT { x: 0, y: 0 };
     let mut window_rect = RECT::default();
@@ -1734,6 +1766,7 @@ fn set_window_input_region(hwnd: HWND, scale_factor: f32, region: Option<&[Bound
             let _ = DeleteObject(union.into());
         }
     }
+    set_window_passthrough(hwnd, false);
 }
 
 #[cfg(test)]
