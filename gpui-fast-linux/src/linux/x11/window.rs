@@ -2062,6 +2062,52 @@ impl PlatformWindow for X11Window {
         xcb_flush(&self.0.xcb);
     }
 
+    /// The window takes the pointer only inside `region` (logical pixels of the window): the X server
+    /// delivers a click outside it to the window below (XShape, `SK::INPUT`). An empty region takes no
+    /// pointer input at all; `None` gives the whole window back.
+    fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
+        use x11rb::protocol::shape;
+
+        let scale = self.0.state.borrow().scale_factor;
+        let result = match region {
+            None => shape::mask(
+                &*self.0.xcb,
+                shape::SO::SET,
+                shape::SK::INPUT,
+                self.0.x_window,
+                0,
+                0,
+                x11rb::NONE,
+            ),
+            Some(region) => {
+                let rectangles: Vec<xproto::Rectangle> = region
+                    .iter()
+                    .filter(|rect| !rect.is_empty())
+                    .map(|rect| xproto::Rectangle {
+                        x: (f32::from(rect.origin.x) * scale).round() as i16,
+                        y: (f32::from(rect.origin.y) * scale).round() as i16,
+                        width: (f32::from(rect.size.width) * scale).round().max(0.0) as u16,
+                        height: (f32::from(rect.size.height) * scale).round().max(0.0) as u16,
+                    })
+                    .collect();
+                shape::rectangles(
+                    &*self.0.xcb,
+                    shape::SO::SET,
+                    shape::SK::INPUT,
+                    xproto::ClipOrdering::UNSORTED,
+                    self.0.x_window,
+                    0,
+                    0,
+                    &rectangles,
+                )
+            }
+        };
+        if let Err(error) = result {
+            log::warn!("x11: XShape input region failed: {error}");
+        }
+        xcb_flush(&self.0.xcb);
+    }
+
     fn request_decorations(&self, mut decorations: gpui::WindowDecorations) {
         let mut state = self.0.state.borrow_mut();
 
