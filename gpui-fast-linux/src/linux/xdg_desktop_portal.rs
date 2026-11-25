@@ -44,15 +44,7 @@ impl XDPEventSource {
 }
 
 async fn listen(sender: Sender<Event>) -> anyhow::Result<()> {
-    // A session connection of this listener's own, not ashpd's process-wide one. zbus binds a
-    // connection to Tokio's executor when it is made inside a Tokio runtime, and the first ashpd
-    // user makes the shared one: in Fast Talk that is the GlobalShortcuts backend, inside the app's
-    // runtime, on desktops whose portal offers GlobalShortcuts (KDE, GNOME 48+). The property cache
-    // this proxy starts would then be spawned on Tokio from this GPUI thread, which has no runtime:
-    // "there is no reactor running" (exit 101). Made here, outside any runtime, the connection runs
-    // on zbus's own executor.
-    let connection = ashpd::zbus::Connection::session().await?;
-    let settings = Settings::with_connection(connection).await?;
+    let settings = Settings::new().await?;
 
     if let Ok(initial_appearance) = settings.color_scheme().await {
         sender.send(Event::WindowAppearance(

@@ -332,15 +332,7 @@ impl Theme {
             if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
                 && let Some(contrast) = futures_lite::future::block_on(async {
                     let task = async {
-                        // A connection of this query's own, made here on the main thread outside
-                        // any runtime: ashpd's shared connection may be bound to the app's Tokio
-                        // runtime, and its property cache would then panic here (see
-                        // gpui-fast-linux's xdg_desktop_portal.rs).
-                        let connection = ashpd::zbus::Connection::session().await.ok()?;
-                        let settings =
-                            ashpd::desktop::settings::Settings::with_connection(connection)
-                                .await
-                                .ok()?;
+                        let settings = ashpd::desktop::settings::Settings::new().await.ok()?;
                         settings.contrast().await.ok()
                     };
                     let timer = async {
