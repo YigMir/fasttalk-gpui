@@ -40,3 +40,9 @@ Upstream baseline: `Rhein-Industries/gpui-macos` @ `8e27a49` (2026)
    - Updated integration test/bench `extern crate` aliases and inline/relative asset fixtures in
      `gpui-macos/tests`, `gpui-kit/tests`, `gpui-kit-assets/tests`, `gpui-base`, and
      `gpui-component` so `cargo check --workspace --all-targets` builds cleanly.
+
+6. **A21 — Linux contrast query on a connection of its own**
+   - `src/theme.rs`: `Theme::read_accessibility()` reads `org.freedesktop.appearance.contrast` through
+     `Settings::with_connection` on a session connection made in the query, not ashpd's shared
+     connection, which may be bound to the app's Tokio runtime (the main thread has none: panic at
+     start on KDE). Same cause as gpui-fast-linux patch 3.
