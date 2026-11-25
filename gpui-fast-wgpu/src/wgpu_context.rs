@@ -560,6 +560,9 @@ impl WgpuContext {
         if adapters
             .iter()
             .all(|adapter| adapter.get_info().device_type == wgpu::DeviceType::Cpu)
+            && adapters
+                .iter()
+                .any(|adapter| adapter.get_info().backend == wgpu::Backend::Gl)
         {
             adapters.sort_by_key(|adapter| adapter.get_info().backend != wgpu::Backend::Gl);
             log::info!("Only software adapters: trying GL before Vulkan");
