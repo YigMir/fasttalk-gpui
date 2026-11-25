@@ -21,6 +21,7 @@ use std::sync::{Arc, OnceLock};
 pub trait PlatformGlassHost: Send + Sync {
     fn glass_available(&self, window: &Window) -> bool;
     fn is_glass_popup(&self, window: &Window) -> bool;
+    #[allow(clippy::too_many_arguments)]
     fn paint_glass_underlay(
         &self,
         bounds: gpui_kit::Bounds<Pixels>,
@@ -302,8 +303,23 @@ impl RenderOnce for NativeGlass {
                 )
                 .children(self.children);
         }
-        let _ = window;
-        self.base = self.base.bg(cx.macos().glass_fill());
+        // No host glass here. A square-cornered glass layer is the sidebar (`chrome::sidebar`): it takes the
+        // inset tone (#F7F7F7 Light, #262626 Dark), which differs from the detail pane's surface as the Mac's
+        // sidebar does (its Dark fill measures #242425 to #252526). The 0.745-alpha surface fill the other glass
+        // layers get here is the same white as the detail pane, so a sidebar drawn with it vanishes into it.
+        let radius = self
+            .base
+            .style()
+            .corner_radii
+            .top_left
+            .unwrap_or(px(0.).into());
+        let square = f32::from(radius.to_pixels(window.rem_size())) <= 1.0;
+        let fill = if square {
+            cx.macos().inset
+        } else {
+            cx.macos().glass_fill()
+        };
+        self.base = self.base.bg(fill);
         self.base.extend(self.children);
         self.base
     }
