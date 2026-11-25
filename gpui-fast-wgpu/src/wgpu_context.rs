@@ -137,18 +137,11 @@ impl WgpuContext {
         config: &WgpuSurfaceConfig,
         compositor_gpu: Option<CompositorGpuHint>,
     ) -> anyhow::Result<Self> {
-        Self::new_with_options(instance, surface, config, compositor_gpu, false).inspect_err(
-            |error| {
-                // A window's first context: without one the window stays empty, and no logger may
-                // be installed yet, so this goes to stderr. Device-loss recovery retries every
-                // frame through `new_rejecting_software` and only logs.
-                eprintln!(
-                    "Cannot draw the window: {error:#}. WGPU_BACKEND=gl or WGPU_BACKEND=vulkan \
-                     chooses the graphics backend (WGPU_BACKEND is {}).",
-                    std::env::var("WGPU_BACKEND").as_deref().unwrap_or("unset")
-                );
-            },
-        )
+        // A window's first context: without one the window stays empty, and no logger may be
+        // installed yet, so the error also goes to stderr. Device-loss recovery retries every frame
+        // through `new_rejecting_software` and only logs.
+        Self::new_with_options(instance, surface, config, compositor_gpu, false)
+            .inspect_err(report_cannot_draw)
     }
 
     #[cfg(not(target_family = "wasm"))]
@@ -796,6 +789,17 @@ impl WgpuContext {
     pub fn errors(&self) -> &Arc<DeviceErrorState> {
         &self.errors
     }
+}
+
+/// Writes to stderr why a window's first graphics context could not be made: no surface, or no
+/// adapter that can configure it. Then nothing can paint, and no logger may exist yet.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn report_cannot_draw(error: &anyhow::Error) {
+    eprintln!(
+        "Cannot draw the window: {error:#}. WGPU_BACKEND=gl or WGPU_BACKEND=vulkan chooses the \
+         graphics backend (WGPU_BACKEND is {}).",
+        std::env::var("WGPU_BACKEND").as_deref().unwrap_or("unset")
+    );
 }
 
 #[cfg(not(target_family = "wasm"))]
