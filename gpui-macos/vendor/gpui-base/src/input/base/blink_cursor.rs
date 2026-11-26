@@ -3,6 +3,10 @@ use instant::Duration;
 
 static INTERVAL: Duration = Duration::from_millis(500);
 static PAUSE_DELAY: Duration = Duration::from_millis(300);
+/// How many times the cursor flips before it rests: the caret blinks for five seconds after focus or
+/// the last keystroke, then stays on (Windows' caret timeout is five seconds, GTK's ten). Every flip
+/// repaints the whole window, and a window nobody touches must not repaint for as long as it is open.
+const FLIPS_BEFORE_REST: u32 = 10;
 
 // On Windows, Linux, we should use integer to avoid blurry cursor.
 #[cfg(not(target_os = "macos"))]
@@ -12,7 +16,8 @@ pub(super) const CURSOR_WIDTH: Pixels = px(1.5);
 
 /// To manage the Input cursor blinking.
 ///
-/// It will start blinking with a interval of 500ms.
+/// It will start blinking with a interval of 500ms, and rests with the cursor shown after
+/// `FLIPS_BEFORE_REST` flips; a start or a pause (focus, a keystroke) blinks it again.
 /// Every loop will notify the view to update the `visible`, and Input will observe this update to touch repaint.
 ///
 /// The input painter will check if this in visible state, then it will draw the cursor.
@@ -20,6 +25,8 @@ pub(crate) struct BlinkCursor {
     visible: bool,
     paused: bool,
     epoch: usize,
+    /// Flips since the last start or pause.
+    flips: u32,
 
     _task: Task<()>,
 }
@@ -30,12 +37,14 @@ impl BlinkCursor {
             visible: false,
             paused: false,
             epoch: 0,
+            flips: 0,
             _task: Task::ready(()),
         }
     }
 
     /// Start the blinking
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
+        self.flips = 0;
         self.blink(self.epoch, cx);
     }
 
@@ -43,6 +52,7 @@ impl BlinkCursor {
     /// begins from a visible cursor instead of resuming a stale pause.
     pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
         self.epoch = 0;
+        self.flips = 0;
         self.paused = false;
         self.visible = false;
         self._task = Task::ready(());
@@ -64,6 +74,17 @@ impl BlinkCursor {
             self.visible = true;
             return;
         }
+
+        if self.flips >= FLIPS_BEFORE_REST {
+            // Rest with the cursor shown, and schedule nothing: no timer, no repaint, until the
+            // next start or pause.
+            if !self.visible {
+                self.visible = true;
+                cx.notify();
+            }
+            return;
+        }
+        self.flips += 1;
 
         self.visible = !self.visible;
         cx.notify();
@@ -97,6 +118,7 @@ impl BlinkCursor {
 
         self.paused = true;
         self.visible = true;
+        self.flips = 0;
         cx.notify();
 
         // Every pause replaces the pending timer, keeping repeated input visible.
