@@ -282,6 +282,12 @@ pub struct X11WindowState {
     maximized_horizontal: bool,
     hidden: bool,
     active: bool,
+    /// An override-redirect pop-up that asked for focus (`focus: true`): no window manager manages it, so
+    /// nothing would ever give it the keyboard; it takes the X input focus when it is mapped.
+    takes_focus: bool,
+    /// What held the input focus when the pop-up took it (window and revert-to), so the focus goes back
+    /// there when the pop-up goes (the dictation's target keeps the keyboard the box borrowed).
+    focus_before: Option<(xproto::Window, xproto::InputFocus)>,
     /// Owned by the client's `WindowRef`, which combines the mapped state with
     /// `VisibilityNotify`; this is the last value it reported.
     visibility: WindowVisibility,
@@ -895,6 +901,8 @@ impl X11WindowState {
                 atoms: *atoms,
                 input_handler: None,
                 active: false,
+                takes_focus: params.kind == WindowKind::PopUp && params.focus,
+                focus_before: None,
                 // The window is not mapped until the client sees `MapNotify`.
                 visibility: WindowVisibility::Hidden,
                 hovered: false,
@@ -950,6 +958,26 @@ impl Drop for X11Window {
         // The renderer's GPU objects use the X connection, and a display mode switch closes the
         // connection once no window is left in the client's window map, so both go now.
         state.renderer.take();
+
+        // A pop-up that took the keyboard gives it back to what held it, while it still has it (a click on
+        // another window has moved it already, and then it stays where the click put it).
+        if let Some((window, revert_to)) = state.focus_before.take() {
+            maybe!({
+                let now = get_reply(
+                    || "X11 GetInputFocus before a pop-up goes failed.",
+                    self.0.xcb.get_input_focus(),
+                )?;
+                if now.focus == self.0.x_window {
+                    check_reply(
+                        || "X11 SetInputFocus back to the window that had it failed.",
+                        self.0.xcb.set_input_focus(revert_to, window, x11rb::CURRENT_TIME),
+                    )?;
+                    xcb_flush(&self.0.xcb);
+                }
+                anyhow::Ok(())
+            })
+            .log_err();
+        }
 
         maybe!({
             check_reply(
@@ -1024,6 +1052,33 @@ impl X11Window {
         ptr.set_wm_properties(state)?;
 
         Ok(Self(ptr))
+    }
+
+    /// An override-redirect pop-up that asked for focus takes the X input focus as soon as it is mapped (no
+    /// window manager manages it, so none would give it the keyboard) and remembers what had it; the
+    /// window's drop gives the focus back. Does nothing for any other window.
+    fn take_input_focus(&self) {
+        if !self.0.state.borrow().takes_focus {
+            return;
+        }
+        maybe!({
+            let before = get_reply(
+                || "X11 GetInputFocus before a pop-up takes the keyboard failed.",
+                self.0.xcb.get_input_focus(),
+            )?;
+            check_reply(
+                || "X11 SetInputFocus for a pop-up failed.",
+                self.0.xcb.set_input_focus(
+                    xproto::InputFocus::PARENT,
+                    self.0.x_window,
+                    x11rb::CURRENT_TIME,
+                ),
+            )?;
+            xcb_flush(&self.0.xcb);
+            self.0.state.borrow_mut().focus_before = Some((before.focus, before.revert_to));
+            anyhow::Ok(())
+        })
+        .log_err();
     }
 
     fn set_wm_hints<C: Display + Send + Sync + 'static, F: FnOnce() -> C>(
@@ -1746,6 +1801,7 @@ impl PlatformWindow for X11Window {
             || "X11 MapWindow failed.",
             self.0.xcb.map_window(self.0.x_window),
         )?;
+        self.take_input_focus();
         Ok(())
     }
 
