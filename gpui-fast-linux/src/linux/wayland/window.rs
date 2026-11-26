@@ -2259,12 +2259,21 @@ impl PlatformWindow for WaylandWindow {
                 update_window(state);
             }
             None => {
-                if matches!(decorations, WindowDecorations::Server) {
-                    log::info!(
-                        "Server-side decorations requested, but the Wayland server does not support them. Falling back to client-side decorations."
-                    );
+                // A layer surface has no frame to draw: the shell places it and nothing
+                // decorates or resizes it, so it never carries a client-side frame (the
+                // window wrapper would paint a shadow and a border around the overlay).
+                let layer_surface =
+                    matches!(state.surface_state, WaylandSurfaceState::LayerShell(_));
+                if layer_surface {
+                    state.decorations = WindowDecorations::Server;
+                } else {
+                    if matches!(decorations, WindowDecorations::Server) {
+                        log::info!(
+                            "Server-side decorations requested, but the Wayland server does not support them. Falling back to client-side decorations."
+                        );
+                    }
+                    state.decorations = WindowDecorations::Client;
                 }
-                state.decorations = WindowDecorations::Client;
                 update_window(state);
             }
         }
