@@ -98,6 +98,9 @@ pub(crate) struct LinuxCommon {
     pub(crate) signal: LoopSignal,
     pub(crate) menus: Vec<OwnedMenu>,
     app_name: Option<String>,
+    /// The app's identifier (`set_app_identity`): the default `app_id` of every window that names none,
+    /// which X11 publishes as WM_CLASS and Wayland as the xdg toplevel's app id.
+    app_id: Option<String>,
     system_notifications: crate::linux::system_notifications::SystemNotificationState,
     #[cfg_attr(
         not(all(target_os = "linux", any(feature = "wayland", feature = "x11"))),
@@ -148,6 +151,7 @@ impl LinuxCommon {
             signal,
             menus: Vec::new(),
             app_name: None,
+            app_id: None,
             system_notifications: crate::linux::system_notifications::SystemNotificationState::new(
             ),
             power_sender,
@@ -803,8 +807,11 @@ impl Platform for LinuxPlatform {
     fn open_window(
         &self,
         handle: AnyWindowHandle,
-        options: WindowParams,
+        mut options: WindowParams,
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
+        if options.app_id.is_none() {
+            options.app_id = self.with_common(|common| common.app_id.clone());
+        }
         self.connection.borrow().open_window(handle, options)
     }
 
@@ -993,8 +1000,11 @@ impl Platform for LinuxPlatform {
         });
     }
 
-    fn set_app_identity(&self, _identifier: &str, name: &str) {
-        self.with_common(|common| common.app_name = Some(name.to_string()));
+    fn set_app_identity(&self, identifier: &str, name: &str) {
+        self.with_common(|common| {
+            common.app_id = Some(identifier.to_string());
+            common.app_name = Some(name.to_string());
+        });
     }
 
     fn show_system_notification(&self, notification: gpui::SystemNotification) {
