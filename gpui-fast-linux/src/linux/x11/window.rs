@@ -798,6 +798,16 @@ impl X11WindowState {
                     Some((f32::from(size.width) as i32, f32::from(size.height) as i32));
             }
             size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
+            if !params.is_resizable {
+                // A window that does not resize is its opening size, as the Mac's fixed windows; a tiling
+                // window manager floats a window whose minimum and maximum sizes are equal.
+                let fixed = (
+                    f32::from(params.bounds.size.width) as i32,
+                    f32::from(params.bounds.size.height) as i32,
+                );
+                size_hints.min_size = Some(fixed);
+                size_hints.max_size = Some(fixed);
+            }
             check_reply(
                 || {
                     format!(
@@ -827,6 +837,26 @@ impl X11WindowState {
                         atoms._NET_WM_ICON,
                         xproto::AtomEnum::CARDINAL,
                         &property_data,
+                    ),
+                )?;
+            }
+
+            if let Some(app_id) = params.app_id.as_deref() {
+                // WM_CLASS (instance and class) before the window is mapped: window managers and
+                // taskbars group by it at map time, and a desktop file's StartupWMClass matches it.
+                let mut class = Vec::with_capacity(app_id.len() * 2 + 2);
+                class.extend(app_id.bytes());
+                class.push(0);
+                class.extend(app_id.bytes());
+                class.push(0);
+                check_reply(
+                    || "X11 ChangeProperty8 for WM_CLASS failed.",
+                    xcb.change_property8(
+                        xproto::PropMode::REPLACE,
+                        x_window,
+                        xproto::AtomEnum::WM_CLASS,
+                        xproto::AtomEnum::STRING,
+                        &class,
                     ),
                 )?;
             }
@@ -865,7 +895,10 @@ impl X11WindowState {
                 appearance,
                 handle,
                 background_appearance: WindowBackgroundAppearance::Opaque,
-                client_side_decorations_supported,
+                // An override-redirect pop-up is never framed by the window manager and has no
+                // frame of its own to draw either: it asks for no client-side frame.
+                client_side_decorations_supported: client_side_decorations_supported
+                    && params.kind != WindowKind::PopUp,
                 decorations: WindowDecorations::Server,
                 last_insets: [0, 0, 0, 0],
                 blur_regions: Vec::new(),
@@ -2048,6 +2081,52 @@ impl PlatformWindow for X11Window {
                 xproto::AtomEnum::CARDINAL,
                 &data,
             );
+        }
+        xcb_flush(&self.0.xcb);
+    }
+
+    /// The window takes the pointer only inside `region` (logical pixels of the window): the X server
+    /// delivers a click outside it to the window below (XShape, `SK::INPUT`). An empty region takes no
+    /// pointer input at all; `None` gives the whole window back.
+    fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
+        use x11rb::protocol::shape;
+
+        let scale = self.0.state.borrow().scale_factor;
+        let result = match region {
+            None => shape::mask(
+                &*self.0.xcb,
+                shape::SO::SET,
+                shape::SK::INPUT,
+                self.0.x_window,
+                0,
+                0,
+                x11rb::NONE,
+            ),
+            Some(region) => {
+                let rectangles: Vec<xproto::Rectangle> = region
+                    .iter()
+                    .filter(|rect| !rect.is_empty())
+                    .map(|rect| xproto::Rectangle {
+                        x: (f32::from(rect.origin.x) * scale).round() as i16,
+                        y: (f32::from(rect.origin.y) * scale).round() as i16,
+                        width: (f32::from(rect.size.width) * scale).round().max(0.0) as u16,
+                        height: (f32::from(rect.size.height) * scale).round().max(0.0) as u16,
+                    })
+                    .collect();
+                shape::rectangles(
+                    &*self.0.xcb,
+                    shape::SO::SET,
+                    shape::SK::INPUT,
+                    xproto::ClipOrdering::UNSORTED,
+                    self.0.x_window,
+                    0,
+                    0,
+                    &rectangles,
+                )
+            }
+        };
+        if let Err(error) = result {
+            log::warn!("x11: XShape input region failed: {error}");
         }
         xcb_flush(&self.0.xcb);
     }
