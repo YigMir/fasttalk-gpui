@@ -895,7 +895,10 @@ impl X11WindowState {
                 appearance,
                 handle,
                 background_appearance: WindowBackgroundAppearance::Opaque,
-                client_side_decorations_supported,
+                // An override-redirect pop-up is never framed by the window manager and has no
+                // frame of its own to draw either: it asks for no client-side frame.
+                client_side_decorations_supported: client_side_decorations_supported
+                    && params.kind != WindowKind::PopUp,
                 decorations: WindowDecorations::Server,
                 last_insets: [0, 0, 0, 0],
                 blur_regions: Vec::new(),
