@@ -767,8 +767,21 @@ impl Window {
 
         // The nested records can be shifted into this frame only if the copy
         // is what it was copied from, entry for entry.
-        let copied_whole = end == prepaint_range.end.shifted(&prepaint_range.start, &start);
-        debug_assert!(copied_whole, "a reused prepaint range changed length");
+        let expected = prepaint_range.end.shifted(&prepaint_range.start, &start);
+        let copied_whole = end == expected;
+        // With accessibility off the copy leaves the log of accessibility ops alone (`fast::a11y::reuse_prepaint`),
+        // so a range that held ops when accessibility was on (a screen reader, `fasttalk-ctl snapshot`, that has
+        // since let go) comes out shorter by exactly those ops. That is not an error: the copy is not whole, the
+        // nested records are not carried over and `follow_prepaint` is skipped below. Anything else still asserts.
+        debug_assert!(
+            copied_whole
+                || (!self.a11y.is_active() && {
+                    let mut without_ops = expected;
+                    without_ops.fast_a11y_index = end.fast_a11y_index;
+                    end == without_ops
+                }),
+            "a reused prepaint range changed length"
+        );
         if copied_whole {
             crate::fast::layers::reuse::follow_prepaint(self, &prepaint_range, &start);
         }
