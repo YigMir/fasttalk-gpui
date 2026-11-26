@@ -7572,11 +7572,20 @@ impl Window {
     }
 
     /// Builds the accessibility tree from the next frame on, as an assistive technology's
-    /// activation does, for in-process automation (Fast Talk's control channel). Assistive
-    /// technology that disconnects turns it off again, so callers ask per use.
-    pub fn request_a11y_tree(&mut self) {
-        self.a11y.active_flag.store(true, SeqCst);
+    /// activation does, for in-process automation (Fast Talk's control channel). Returns whether
+    /// the tree was already on (assistive technology connected, or an earlier request not yet
+    /// released); a caller that got `false` turns it off after its read with
+    /// [`Self::release_a11y_tree`], so a window nobody drives builds no tree every frame.
+    pub fn request_a11y_tree(&mut self) -> bool {
+        let was_on = self.a11y.active_flag.swap(true, SeqCst);
         self.refresh();
+        was_on
+    }
+
+    /// Turns the tree off again after [`Self::request_a11y_tree`] returned `false` and the caller has
+    /// read what it needed (the last built tree stays readable through [`Self::a11y_tree`]).
+    pub fn release_a11y_tree(&mut self) {
+        self.a11y.active_flag.store(false, SeqCst);
     }
 
     /// The accessibility tree of the last frame that built one.
