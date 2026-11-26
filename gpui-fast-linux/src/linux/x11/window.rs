@@ -19,7 +19,7 @@ use x11rb::{
     connection::Connection,
     cookie::{Cookie, VoidCookie},
     errors::ConnectionError,
-    properties::{WmHints, WmSizeHints},
+    properties::{WmHints, WmSizeHints, WmSizeHintsSpecification},
     protocol::{
         sync,
         xinput::{self, ConnectionExt as _},
@@ -798,6 +798,17 @@ impl X11WindowState {
                     Some((f32::from(size.width) as i32, f32::from(size.height) as i32));
             }
             size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
+            // A window opened at a position the app chose (a clamped secondary window) says so, as ICCCM's
+            // USPosition, so the window manager places it there instead of where it likes. A zero origin is
+            // the "no position asked for" default and stays the window manager's.
+            let requested = params.bounds.to_device_pixels(scale_factor).origin;
+            if requested.x.0 != 0 || requested.y.0 != 0 {
+                size_hints.position = Some((
+                    WmSizeHintsSpecification::UserSpecified,
+                    requested.x.0,
+                    requested.y.0,
+                ));
+            }
             if !params.is_resizable {
                 // A window that does not resize is its opening size, as the Mac's fixed windows; a tiling
                 // window manager floats a window whose minimum and maximum sizes are equal.
