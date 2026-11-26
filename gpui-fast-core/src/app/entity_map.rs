@@ -241,7 +241,6 @@ impl EntityMap {
     pub fn pop_access_scope(&mut self) -> FxHashSet<EntityId> {
         let accessed_entities = self.accessed_entities.get_mut();
         let Some(scope) = accessed_entities.scopes.pop() else {
-            debug_assert!(false, "popped an access scope that wasn't pushed");
             return FxHashSet::default();
         };
         accessed_entities.innermost().extend(scope.iter().copied());

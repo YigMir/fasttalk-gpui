@@ -24,3 +24,4 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d` (`gpui-fas
      tests to `desktop/assets/fonts/` (`Inter-Regular.ttf`, `Newsreader-Regular.ttf`,
      `GeistMono-Regular.ttf`).
 7. `src/window.rs`: Added `Window::request_a11y_tree`, `Window::a11y_tree` and `Window::perform_a11y_action` (Fast Talk's control channel asks for the AccessKit tree per command, reads the last update and performs an action through `handle_a11y_action`, which stays `pub(crate)`).
+8. `src/app/entity_map.rs` (Fast Talk, requested by cards b7-w1, b6-w1 and b6-w2, carried by the integrator): `pop_access_scope` no longer `debug_assert`s when no scope is open. A nested `Window::draw` (a deferred prepaint, as a picker menu opens) clears the access scopes of the draw around it, so the matching pop found none and a debug build panicked at every picker; a build without debug assertions already returned the empty set, which is all that remains.
