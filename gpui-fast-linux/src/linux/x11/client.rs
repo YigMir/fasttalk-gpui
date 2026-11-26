@@ -885,6 +885,20 @@ impl X11Client {
 
     fn handle_event(&self, event: Event) -> Option<()> {
         match event {
+            Event::DestroyNotify(event) if event.event == event.window => {
+                // The X server destroyed the window behind GPUI (another client's `xdotool windowclose`,
+                // `XDestroyWindow`): nothing is left to render into, so it closes as the title bar's
+                // "x" does. A window GPUI destroyed itself is no longer registered here.
+                let window = self
+                    .0
+                    .borrow()
+                    .windows
+                    .get(&event.window)
+                    .map(|window_ref| window_ref.window.clone());
+                if let Some(window) = window {
+                    window.close();
+                }
+            }
             Event::UnmapNotify(event) => {
                 let mut state = self.0.borrow_mut();
                 if let Some(window_ref) = state.windows.get_mut(&event.window) {
