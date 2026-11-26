@@ -1672,20 +1672,42 @@ fn file_save_dialog(
         };
     }
 
-    if let Some(suggested_name) = suggested_name {
+    if let Some(suggested_name) = &suggested_name {
         unsafe {
             dialog
-                .SetFileName(&HSTRING::from(suggested_name))
+                .SetFileName(&HSTRING::from(suggested_name.as_str()))
                 .context("failed to set file name")
                 .log_err()
         };
     }
 
+    // The name's own extension is the first file type, selected, and the default extension: with "All files" alone
+    // the box showed "five-second-voice.wav" for "five-second-voice.wav.md" (the dialog leaves a hidden extension
+    // out of the box) and had no type to put it back from; a name typed without an extension gets this one, as the
+    // Mac's save panel does. The wide strings stay alive until the dialog is closed.
+    let extension = suggested_extension(suggested_name.as_deref());
+    let type_name = extension
+        .as_deref()
+        .map(|extension| wide_nul(&format!("{} file (*.{extension})", extension.to_uppercase())));
+    let type_spec = extension.as_deref().map(|extension| wide_nul(&format!("*.{extension}")));
     unsafe {
-        dialog.SetFileTypes(&[Common::COMDLG_FILTERSPEC {
+        let all_files = Common::COMDLG_FILTERSPEC {
             pszName: windows::core::w!("All files"),
             pszSpec: windows::core::w!("*.*"),
-        }])?;
+        };
+        if let (Some(extension), Some(type_name), Some(type_spec)) = (extension.as_deref(), &type_name, &type_spec) {
+            dialog.SetFileTypes(&[
+                Common::COMDLG_FILTERSPEC {
+                    pszName: windows::core::PCWSTR(type_name.as_ptr()),
+                    pszSpec: windows::core::PCWSTR(type_spec.as_ptr()),
+                },
+                all_files,
+            ])?;
+            dialog.SetFileTypeIndex(1)?;
+            dialog.SetDefaultExtension(&HSTRING::from(extension))?;
+        } else {
+            dialog.SetFileTypes(&[all_files])?;
+        }
         if let Err(error) = dialog.Show(window) {
             if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
                 return Ok(None);
@@ -1701,6 +1723,17 @@ fn file_save_dialog(
         string
     };
     Ok(Some(PathBuf::from(file_path_string)))
+}
+
+/// The extension of the name the save prompt starts with ("md" for "Note.md"), when it is a plain one.
+fn suggested_extension(suggested_name: Option<&str>) -> Option<String> {
+    let extension = Path::new(suggested_name?).extension()?.to_str()?;
+    (!extension.is_empty() && extension.chars().all(|c| c.is_ascii_alphanumeric())).then(|| extension.to_owned())
+}
+
+/// `text` as the NUL-terminated UTF-16 string a `PCWSTR` points to.
+fn wide_nul(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn load_icon() -> Result<HICON> {
