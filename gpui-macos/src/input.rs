@@ -99,11 +99,13 @@ fn frame(id: impl Into<ElementId>, focused: bool, cx: &App) -> InputBase {
 /// The field's text as its accessible value: UI Automation reads `aria_value` (ValuePattern);
 /// AT-SPI reads the text of `TextRun` children (its Value interface is numeric only). `None`
 /// exposes nothing. Callers pass `Some` only while the accessibility tree is being read
-/// (`Window::is_a11y_active`) and never for a masked or secret field.
+/// (`Window::is_a11y_active`) and never for a masked or secret field. An empty field keeps one empty run:
+/// AT-SPI gives a field its Text interface only while it has a run, and a reader that cached the interfaces of
+/// the empty field would never see the text typed into it.
 fn expose_text(field: InputBase, text: Option<SharedString>) -> InputBase {
     let Some(text) = text else { return field };
     field.aria_value(text.clone()).a11y_synthetic_children(move |builder| {
-        for (index, line) in text.split_inclusive('\n').enumerate() {
+        for (index, line) in text.split_inclusive('\n').chain(text.is_empty().then_some("")).enumerate() {
             let mut run = gpui_kit::accesskit::Node::new(gpui_kit::Role::TextRun);
             run.set_value(line);
             run.set_character_lengths(
