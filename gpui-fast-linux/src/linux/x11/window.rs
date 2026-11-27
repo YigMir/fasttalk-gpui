@@ -547,6 +547,12 @@ impl X11WindowState {
             bounds.size.height = 600.into();
         }
 
+        // A window the window manager frames is created 2 px right of where it was asked to be (and is moved by
+        // 2 px more below when it lands at 0,0). An override-redirect pop-up has no window manager to place it
+        // and no frame, so it opens exactly where it was asked to.
+        let is_override_redirect = params.kind == WindowKind::PopUp;
+        let origin_nudge = if is_override_redirect { 0 } else { 2 };
+
         check_reply(
             || {
                 format!(
@@ -554,7 +560,7 @@ impl X11WindowState {
                     visual.depth,
                     x_window,
                     visual_set.root,
-                    bounds.origin.x.0 + 2,
+                    bounds.origin.x.0 + origin_nudge,
                     bounds.origin.y.0,
                     bounds.size.width.0,
                     bounds.size.height.0
@@ -564,7 +570,7 @@ impl X11WindowState {
                 visual.depth,
                 x_window,
                 visual_set.root,
-                (bounds.origin.x.0 + 2) as i16,
+                (bounds.origin.x.0 + origin_nudge) as i16,
                 bounds.origin.y.0 as i16,
                 bounds.size.width.0 as u16,
                 bounds.size.height.0 as u16,
@@ -590,7 +596,7 @@ impl X11WindowState {
             )?;
 
             let reply = get_reply(|| "X11 GetGeometry failed.", xcb.get_geometry(x_window))?;
-            if reply.x == 0 && reply.y == 0 {
+            if !is_override_redirect && reply.x == 0 && reply.y == 0 {
                 bounds.origin.x.0 += 2;
                 // Work around a bug where our rendered content appears
                 // outside the window bounds when opened at the default position
