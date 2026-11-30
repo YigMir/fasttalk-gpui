@@ -21,8 +21,12 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d` (`gpui-fas
 6. `src/style.rs`, `src/svg_renderer.rs`, `src/text_system.rs`:
    - Replaced workspace-only `util_macros::perf` with `#[test]`, mapped `.ZedSans`/`.ZedMono`
      fallbacks to `"Inter"`/`"Geist Mono"`, and pointed `svg_renderer` bundled font helpers and
-     tests to `desktop/assets/fonts/` (`Inter-Regular.ttf`, `Newsreader-Regular.ttf`,
+     tests to the repository's `assets/fonts/` (`Inter-Regular.ttf`, `Newsreader-Regular.ttf`,
      `GeistMono-Regular.ttf`).
 7. `src/window.rs`: Added `Window::request_a11y_tree`, `Window::release_a11y_tree`, `Window::a11y_tree` and `Window::perform_a11y_action` (Fast Talk's control channel asks for the AccessKit tree per command, reads the last update, performs an action through `handle_a11y_action`, which stays `pub(crate)`, and turns the tree off again when `request_a11y_tree` found it off, so no frame builds a tree once the command is done).
 8. `src/app/entity_map.rs` (Fast Talk, requested by cards b7-w1, b6-w1 and b6-w2, carried by the integrator): `pop_access_scope` no longer `debug_assert`s when no scope is open. A nested `Window::draw` (a deferred prepaint, as a picker menu opens) clears the access scopes of the draw around it, so the matching pop found none and a debug build panicked at every picker; a build without debug assertions already returned the empty set, which is all that remains.
 9. `src/fast/retained.rs` (Fast Talk, card a1-8 of wave 18): `reuse_retained_prepaint` no longer `debug_assert`s that a reused prepaint range comes out the same length when the only difference is the log of accessibility ops. With accessibility off, `fast::a11y::reuse_prepaint` copies no ops, so a range that held ops while it was on (a screen reader or `fasttalk-ctl snapshot` that has let go; seen at `ShortcutRecorderField` and `DetailPlaybackBar`) is shorter by exactly those ops, the nested records are dropped and rebuilt, and a debug build panicked. Any other difference still asserts; release builds were never affected.
+10. `src/svg_renderer.rs` (repository split, 2026-11-30): the two bundled-font `include_bytes!` paths climb one
+    more folder (`../../../../assets/fonts/`), because the tree moved from the monorepo's `desktop/vendor/` to
+    `third_party/gpui/`. `examples/` still name Zed's own font folders (`assets/fonts/lilex`, `ibm-plex-sans`),
+    which were never vendored; those paths did not resolve before the move either and are left as upstream wrote them.

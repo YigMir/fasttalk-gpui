@@ -359,9 +359,9 @@ mod tests {
     use usvg::fontdb::{Database, Family, Query};
 
     const INTER_REGULAR: &[u8] =
-        include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+        include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
     const GEIST_MONO_REGULAR: &[u8] =
-        include_bytes!("../../../assets/fonts/GeistMono-Regular.ttf");
+        include_bytes!("../../../../assets/fonts/GeistMono-Regular.ttf");
 
     #[test]
     fn renders_parsed_svg_at_requested_size() -> Result<()> {

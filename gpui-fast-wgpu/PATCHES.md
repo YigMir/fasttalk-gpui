@@ -19,7 +19,7 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d` (`gpu
      (`scene_has_backdrop_blurs_inner` and `scenes.iter().any(...)`) so intra-window glass renders
      inside rounded/clipped shells.
 3. `src/cosmic_text_system.rs`, `src/fast/layers/{tests.rs,rounded_clip_texture_tests.rs}`:
-   - Pointed unit-test font fixtures to bundled `desktop/assets/fonts/` (`Inter` / `Geist Mono`),
+   - Pointed unit-test font fixtures to the repository's bundled `assets/fonts/` (`Inter` / `Geist Mono`),
      fixed `rounded_clip_fixtures.rs` path, and initialized `Harness::target()` backdrop fields.
 4. `src/wgpu_context.rs`, `src/wgpu_renderer.rs` (Fast Talk stream A21):
    - `WgpuContext::instance` takes its backends from `WGPU_BACKEND` when it is set (`Backends::with_env`),
@@ -31,3 +31,7 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d` (`gpu
    - When a window's first context cannot be made (no surface, in `WgpuRenderer::new`; no adapter that
      can configure it, in `WgpuContext::new`), `report_cannot_draw` writes why to stderr, since no
      logger may exist yet; device-loss recovery only logs.
+5. `src/cosmic_text_system.rs` (repository split, 2026-11-30): the four test-font `include_bytes!` paths climb one
+   more folder (`../../../../assets/fonts/`), because the tree moved from the monorepo's `desktop/vendor/` to
+   `third_party/gpui/`. `benches/layout_line.rs` still names Zed's own font folders, which were never vendored;
+   those paths did not resolve before the move either and are left as upstream wrote them.

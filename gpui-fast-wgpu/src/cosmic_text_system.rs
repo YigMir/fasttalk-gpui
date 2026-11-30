@@ -1228,13 +1228,13 @@ mod tests {
         assert!(text_system.all_font_names().is_empty());
 
         text_system.add_fonts(vec![Cow::Borrowed(include_bytes!(
-            "../../../assets/fonts/GeistMono-Regular.ttf"
+            "../../../../assets/fonts/GeistMono-Regular.ttf"
         ))])?;
         assert_eq!(text_system.all_font_names(), ["Geist Mono"]);
 
         text_system.add_fonts(vec![
             Cow::Borrowed(IBM_PLEX),
-            Cow::Borrowed(include_bytes!("../../../assets/fonts/GeistMono-Medium.ttf")),
+            Cow::Borrowed(include_bytes!("../../../../assets/fonts/GeistMono-Medium.ttf")),
         ])?;
         assert_eq!(text_system.all_font_names(), ["Geist Mono", "Inter"]);
         Ok(())
@@ -1260,8 +1260,8 @@ mod tests {
     }
 
     const IBM_PLEX: &[u8] =
-        include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
-    const LILEX: &[u8] = include_bytes!("../../../assets/fonts/GeistMono-Regular.ttf");
+        include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
+    const LILEX: &[u8] = include_bytes!("../../../../assets/fonts/GeistMono-Regular.ttf");
 
     /// Every code point of `Bidi_Class=B`, each of which starts a new bidi
     /// paragraph and so can split one line into mixed-direction paragraphs.
