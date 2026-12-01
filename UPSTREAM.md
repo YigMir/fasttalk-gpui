@@ -1,7 +1,7 @@
 # Vendored GPUI trees: upstream, local changes, checks
 
 The Windows and Linux app builds on ten vendored packages under `third_party/gpui/`.
-Before the repository split (2026-11-30) these trees lived in the monorepo's `desktop/vendor/`.
+The monorepo's `desktop/vendor/` is the old name of this folder; some `PATCHES.md` files name it.
 
 How they are wired (root `Cargo.toml`):
 
@@ -62,10 +62,10 @@ Upstream: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d`, `gpui-fast-wg
 |---|---|---|
 | 1 | Adapted to `wgpu =30.0.1`; examples and benches off; `naga` dev-dep | compile error |
 | 1 | `FT_ALLOW_SOFTWARE_RENDERER=1` allows lavapipe (Xvfb), also on the recovery paths | `vendor-patch-check` (the string `FT_ALLOW_SOFTWARE_RENDERER` in `src/wgpu_context.rs`) |
-| 2 | WGSL `BackdropBlur` and blit passes, `inset == 2u` outside shadows, offscreen `COPY_SRC` backdrop target, recursive blur detection in rounded clips | `shader-validate` (naga strict validation of 3 WGSL variants, plus `vs_/fs_backdrop_blur`); unit tests `*_shader_is_valid_wgsl` and `webgl_record_sizes_match_shader_word_strides` in `src/wgpu_renderer.rs` |
-| 3 | Test font fixtures moved to `assets/fonts/`; fixture path fixed; harness backdrop fields | the crate's tests fail to compile |
+| 2 | WGSL `BackdropBlur` and blit passes, `inset == 2u` outside shadows, offscreen `COPY_SRC` backdrop target, recursive blur detection in rounded clips | `shader-validate` (naga strict validation of 3 WGSL variants, plus `vs_/fs_backdrop_blur`); unit tests `*_shader_is_valid_wgsl` and `webgl_record_sizes_match_shader_word_strides` in `src/wgpu_renderer.rs`, which no make target or CI step runs |
+| 3 | Test font fixtures moved to `assets/fonts/`; fixture path fixed; harness backdrop fields | the crate's tests fail to compile (no make target or CI step builds them) |
 | 4 | `WGPU_BACKEND` honoured; GL tried before Vulkan when all adapters are CPU (lavapipe paints nothing); `report_cannot_draw` to stderr (A21) | no check |
-| 5 | Test-font `include_bytes!` paths climb one more folder after the move | the crate's tests fail to compile |
+| 5 | Test-font `include_bytes!` paths climb one more folder after the move | the crate's tests fail to compile (no make target or CI step builds them) |
 
 ## `third_party/gpui/gpui-fast-windows` (lib `gpui_windows`)
 
@@ -85,11 +85,11 @@ Upstream: `Rhein-Industries/gpui-macos` @ `8e27a49` (`PATCHES.md`). `Cargo.toml`
 
 | ID | Change and why | What fails without it |
 |---|---|---|
-| M1 | Runs on `gpui-fast =0.1.17` alone: `gpui-pre`, `gpui-pre-platform`, `gpui-pre-web`, `gpui-fast-web` and `gpui-pre-reqwest` removed; `cpal 0.15` and `speech` removed from `gpui-component`, so `ft-audio` owns the only `cpal` | `single-gpui-check` (forbidden `gpui-pre-*`/`gpui-fast-web` in the lock or target graphs; one `gpui-fast`); `vendor-patch-check` (no `gpui-pre` other than `gpui-pre-sum-tree` in `Cargo.toml`); the `cpal` part: no check |
+| M1 | Runs on `gpui-fast =0.1.17` alone: `gpui-pre`, `gpui-pre-platform`, `gpui-pre-web`, `gpui-fast-web` and `gpui-pre-reqwest` removed; `cpal 0.15` removed from `gpui-component` (its `speech` feature is empty), so `ft-audio` owns the only `cpal` | `single-gpui-check` (forbidden in `Cargo.lock`: `gpui-pre-platform`, `-wgpu`, `-windows`, `-linux`, `-web` and `-macos`; also in the Windows and Linux target graphs: `gpui-pre`, `gpui-pre-macros`, `gpui-pre-apple` and `gpui-fast-web`; one `gpui-fast`); `vendor-patch-check` (its `gpui-pre` test reads only `gpui-macos/Cargo.toml`: it fails when `gpui-pre` occurs there and `gpui-pre-sum-tree` does not); the `cpal` part: no check |
 | M2 | Inter / Geist Mono instead of Helvetica Neue / `.SystemUIFont`; `Theme::read_accessibility()` for Windows (registry, high contrast) and Linux (portal, env fallbacks) | `vendor-patch-check` (font strings in `src/input.rs`, `src/theme.rs`); accessibility reads: no check |
 | M3 | `PlatformGlassHost` hook so `ft-glass` provides glass on Windows and Linux; underlay painted before children | test `parity_scenes_and_platform_glass_host_render_without_global_theme` in `crates/ft-glass/tests/glass_contract.rs` |
 | M4 | `WindowStyle` and window/accessibility dependencies aligned for Windows and Linux | no check |
-| M5 | API alignment with `gpui-fast 0.1.17` (removed `IntoElement` impls, keystroke/scroll APIs, test aliases and fixtures) | no gate; `cargo check --workspace --all-targets` fails to compile |
+| M5 | API alignment with `gpui-fast 0.1.17` (removed `IntoElement` impls, keystroke/scroll APIs, test aliases and fixtures) | no gate |
 | A12-01 | Text inputs report their value to UI Automation and AT-SPI (never for masked fields) | no check |
 | A11-01 | Square glass layers without a host underlay use the theme's inset tone (the sidebar no longer vanishes) | no check |
 | B7-10 | An empty input keeps one empty `TextRun`, so the AT-SPI Text interface exists from the first frame | no check |
@@ -125,10 +125,10 @@ Changes made for the Windows and Linux app ([gpui-macos/PATCHES.md](gpui-macos/P
 | Package | Change and why | What fails without it |
 |---|---|---|
 | `gpui-kit`, `gpui-base`, `gpui-component`, `gpui-kit-assets` | M1: manifests moved to `gpui-fast =0.1.17` and `gpui-pre-sum-tree =0.3.12`, `gpui-pre` removed | `single-gpui-check` |
-| `gpui-component` | M1: optional `cpal 0.15.3` / `speech` removed (one `cpal 0.18`, `links = "alsa"`) | no check |
-| `gpui-component`, `gpui-base` | M5: redundant `IntoElement` impls removed; key bindings and scroll events use the `gpui-fast 0.1.17` APIs | no gate; compile error |
-| `gpui-kit`, `gpui-kit-assets`, `gpui-base`, `gpui-component` | M5: test and bench `extern crate` aliases and asset fixtures | no gate; `--all-targets` compile error |
-| `gpui-base` | CPU1-01: the caret rests after ten flips (5 s), because each flip repainted the window (47% of a core under llvmpipe) | no check (the `blink_cursor.rs` tests cover pause and stop, not the rest) |
+| `gpui-component` | M1: optional `cpal 0.15.3` removed, the `speech` feature is empty (one `cpal 0.18`, owned by `ft-audio`) | no check |
+| `gpui-component`, `gpui-base` | M5: redundant `IntoElement` impls removed; key bindings and scroll events use the `gpui-fast 0.1.17` APIs | no gate |
+| `gpui-kit`, `gpui-kit-assets`, `gpui-base`, `gpui-component` | M5: test and bench `extern crate` aliases and asset fixtures | no gate |
+| `gpui-base` | CPU1-01: the caret rests after ten flips (5 s), because each flip repainted the window | no check (the `blink_cursor.rs` tests cover pause and stop, not the rest) |
 | `gpui-component-macros` | none | n/a |
 
 ## Is gpui-macos needed?
@@ -165,4 +165,4 @@ crates/ft-ui/Cargo.toml:25-27: gpui-macos-base, gpui-macos-component, gpui-macos
 - `gpui-fast-windows`: `PATCHES.md` names `crates/gpui_windows` and `0.1.17` but no commit. Is it `793a29d`?
 - `gpui-macos`: only the short hash `8e27a49` is recorded. The full commit is not in the files. Is the tree identical to crates.io `gpui-macos 0.1.1` apart from the patches?
 - `gpui-macos` M4: `PATCHES.md` does not say which dependencies or `WindowStyle` fields were changed.
-- `gpui-fast-windows/PATCHES.md` still names the old monorepo path in its first line. Should it be updated?
+- `gpui-fast-windows/PATCHES.md` names the old monorepo path `desktop/vendor/gpui-fast-windows` in the paragraph under its heading. Should it be updated?
