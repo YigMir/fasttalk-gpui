@@ -53,6 +53,7 @@ Upstream: `Cargo.toml` gives `repository = "https://github.com/longbridge/gpui-f
 | A focused override-redirect pop-up takes the X input focus and gives it back afterwards (b11-10) | no check |
 | `visible_bounds` reads `_NET_WORKAREA`, so windows clear panels (w29a) | no check |
 | Pop-ups are created at their exact origin, without the 2 px window-manager offset (w29a) | no check |
+| `compute_wm_size_hints` scales non-resizable `WM_NORMAL_HINTS` and `window_min_size` to physical device pixels on HiDPI X11 | `non_resizable_wm_normal_hints_use_scaled_physical_pixels` unit test |
 
 ## `third_party/gpui/gpui-fast-wgpu` (lib `gpui_wgpu`)
 
