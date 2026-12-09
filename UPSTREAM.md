@@ -78,6 +78,7 @@ Upstream: `gpui-fast` (`crates/gpui_windows`), `gpui-fast-windows = "0.1.17"`. `
 | WIN-M0-03 | `WS_POPUP \| WS_EX_NOACTIVATE` pop-ups that do not take focus; no synthetic `VK_MENU` in `activate()` | `vendor-patch-check` (`WS_EX_NOACTIVATE` present, `VK_MENU` absent in `src/window.rs`) |
 | WIN-A22-01 | `set_input_region` (window region, or layered and transparent for an empty region), so clicks pass through the notch | no check |
 | WIN-PDFX-01 | The save dialog offers the suggested name's extension as the first file type | no check |
+| WIN-WL5-01 | Ignore `WM_CLOSE` on the hidden platform dispatcher window so external `WM_CLOSE` cannot destroy the UI wake handle | no check |
 
 ## `third_party/gpui/gpui-macos` (package `gpui-macos` 0.1.1)
 
