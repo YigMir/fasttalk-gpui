@@ -804,33 +804,13 @@ impl X11WindowState {
             // Set max window size hints based on the GPU's maximum texture dimension.
             // This prevents the window from being resized larger than what the GPU can render.
             let max_texture_size = renderer.max_texture_size();
-            let mut size_hints = WmSizeHints::new();
-            if let Some(size) = params.window_min_size {
-                size_hints.min_size =
-                    Some((f32::from(size.width) as i32, f32::from(size.height) as i32));
-            }
-            size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
-            // A window opened at a position the app chose (a clamped secondary window) says so, as ICCCM's
-            // USPosition, so the window manager places it there instead of where it likes. A zero origin is
-            // the "no position asked for" default and stays the window manager's.
-            let requested = params.bounds.to_device_pixels(scale_factor).origin;
-            if requested.x.0 != 0 || requested.y.0 != 0 {
-                size_hints.position = Some((
-                    WmSizeHintsSpecification::UserSpecified,
-                    requested.x.0,
-                    requested.y.0,
-                ));
-            }
-            if !params.is_resizable {
-                // A window that does not resize is its opening size, as the Mac's fixed windows; a tiling
-                // window manager floats a window whose minimum and maximum sizes are equal.
-                let fixed = (
-                    f32::from(params.bounds.size.width) as i32,
-                    f32::from(params.bounds.size.height) as i32,
-                );
-                size_hints.min_size = Some(fixed);
-                size_hints.max_size = Some(fixed);
-            }
+            let size_hints = compute_wm_size_hints(
+                bounds,
+                params.window_min_size,
+                max_texture_size,
+                scale_factor,
+                params.is_resizable,
+            );
             check_reply(
                 || {
                     format!(
@@ -2327,5 +2307,61 @@ struct TrivialDeactivationHandler {
 impl accesskit::DeactivationHandler for TrivialDeactivationHandler {
     fn deactivate_accessibility(&mut self) {
         (self.callback)();
+    }
+}
+
+pub(crate) fn compute_wm_size_hints(
+    bounds: Bounds<DevicePixels>,
+    window_min_size: Option<Size<Pixels>>,
+    max_texture_size: u32,
+    scale_factor: f32,
+    is_resizable: bool,
+) -> WmSizeHints {
+    let mut size_hints = WmSizeHints::new();
+    if let Some(size) = window_min_size {
+        let min_dev = size.to_device_pixels(scale_factor);
+        size_hints.min_size = Some((min_dev.width.0, min_dev.height.0));
+    }
+    size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
+    // A window opened at a position the app chose (a clamped secondary window) says so, as ICCCM's
+    // USPosition, so the window manager places it there instead of where it likes. A zero origin is
+    // the "no position asked for" default and stays the window manager's.
+    let requested = bounds.origin;
+    if requested.x.0 != 0 || requested.y.0 != 0 {
+        size_hints.position = Some((
+            WmSizeHintsSpecification::UserSpecified,
+            requested.x.0,
+            requested.y.0,
+        ));
+    }
+    if !is_resizable {
+        // A window that does not resize is its opening size in physical device pixels, as the Mac's
+        // fixed windows; a tiling window manager floats a window whose minimum and maximum sizes are equal.
+        let fixed = (bounds.size.width.0, bounds.size.height.0);
+        size_hints.min_size = Some(fixed);
+        size_hints.max_size = Some(fixed);
+    }
+    size_hints
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_wm_size_hints;
+    use gpui::{Bounds, Point, Size, px};
+
+    #[test]
+    fn non_resizable_wm_normal_hints_use_scaled_physical_pixels() {
+        let logical_bounds = Bounds::new(Point::new(px(10.0), px(20.0)), Size::new(px(540.0), px(640.0)));
+        let scale_factor = 2.0_f32;
+        let device_bounds = logical_bounds.to_device_pixels(scale_factor);
+        let hints = compute_wm_size_hints(
+            device_bounds,
+            Some(Size::new(px(300.0), px(200.0))),
+            8192,
+            scale_factor,
+            false,
+        );
+        assert_eq!(hints.min_size, Some((1080, 1280)), "non-resizable WM_NORMAL_HINTS min_size must use scaled physical pixels");
+        assert_eq!(hints.max_size, Some((1080, 1280)), "non-resizable WM_NORMAL_HINTS max_size must use scaled physical pixels");
     }
 }
