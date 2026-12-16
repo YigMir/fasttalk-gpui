@@ -33,5 +33,5 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d` (`gpu
      logger may exist yet; device-loss recovery only logs.
 5. `src/cosmic_text_system.rs` (repository split, 2026-11-30): the four test-font `include_bytes!` paths climb one
    more folder (`../../../../assets/fonts/`), because the tree moved from the monorepo's `desktop/vendor/` to
-   `third_party/gpui/`. `benches/layout_line.rs` still names Zed's own font folders, which were never vendored;
-   those paths did not resolve before the move either and are left as upstream wrote them.
+   `third_party/gpui/`.
+6. Pruned unbuilt `benches/` (`benches/layout_line.rs`, whose Zed font paths were never vendored; `autobenches = false`).

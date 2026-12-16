@@ -32,6 +32,7 @@ Upstream: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d`, `gpui-fast = 0.1.1
 | 8 | `pop_access_scope` no longer `debug_assert`s with no scope open (debug builds panicked when a picker opened) | no check |
 | 9 | `reuse_retained_prepaint` tolerates ranges that differ only in a11y ops (debug panic after a reader let go) | no check |
 | 10 | The bundled-font `include_bytes!` paths climb one more folder after the move to `third_party/gpui/` | compile error in `src/svg_renderer.rs` |
+| 11 | Pruned unbuilt upstream `benches/`, `docs/`, and `examples/` (keeping only `examples/image/exif-orientation-rotate-180.jpg`) | no check |
 
 ## `third_party/gpui/gpui-fast-linux` (lib `gpui_linux`)
 
@@ -67,6 +68,7 @@ Upstream: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d`, `gpui-fast-wg
 | 3 | Test font fixtures moved to `assets/fonts/`; fixture path fixed; harness backdrop fields | the crate's tests fail to compile (no make target or CI step builds them) |
 | 4 | `WGPU_BACKEND` honoured; GL tried before Vulkan when all adapters are CPU (lavapipe paints nothing); `report_cannot_draw` to stderr (A21) | no check |
 | 5 | Test-font `include_bytes!` paths climb one more folder after the move | the crate's tests fail to compile (no make target or CI step builds them) |
+| 6 | Pruned unbuilt `benches/` (`autobenches = false`) | no check |
 
 ## `third_party/gpui/gpui-fast-windows` (lib `gpui_windows`)
 
@@ -95,6 +97,7 @@ Upstream: `Rhein-Industries/gpui-macos` @ `8e27a49` (`PATCHES.md`). `Cargo.toml`
 | A12-01 | Text inputs report their value to UI Automation and AT-SPI (never for masked fields) | no check |
 | A11-01 | Square glass layers without a host underlay use the theme's inset tone (the sidebar no longer vanishes) | no check |
 | B7-10 | An empty input keeps one empty `TextRun`, so the AT-SPI Text interface exists from the first frame | no check |
+| Trim | Pruned unbuilt upstream `docs/images/`, `examples/`, `scripts/`, `tools/`, `.github/`, nested `Cargo.lock`, and `rust-toolchain.toml` | no check |
 
 CPU1-01 changes `vendor/gpui-base` and is listed under that package below.
 
