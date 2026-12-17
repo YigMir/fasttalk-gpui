@@ -32,3 +32,5 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d` (`gpui-fas
 11. Pruned unbuilt upstream `benches/`, `docs/`, and `examples/` (keeping only the 378-byte test fixture
     `examples/image/exif-orientation-rotate-180.jpg` referenced by `src/platform.rs`), removing ~5.0 MiB of
     uncompiled examples and demo assets (`autoexamples = false`, `autobenches = false`).
+12. `src/svg_renderer.rs` (standalone extraction into `YigMir/fasttalk-gpui`, 2026-12-17): updated bundled-font
+    test `include_bytes!` paths to `../../assets/fonts/` using the minimal OFL test fonts stored in this repository.

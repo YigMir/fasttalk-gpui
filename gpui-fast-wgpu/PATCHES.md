@@ -35,3 +35,5 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d` (`gpu
    more folder (`../../../../assets/fonts/`), because the tree moved from the monorepo's `desktop/vendor/` to
    `third_party/gpui/`.
 6. Pruned unbuilt `benches/` (`benches/layout_line.rs`, whose Zed font paths were never vendored; `autobenches = false`).
+7. `src/cosmic_text_system.rs` (standalone extraction into `YigMir/fasttalk-gpui`, 2026-12-17): updated test-font
+   `include_bytes!` paths to `../../assets/fonts/` using the minimal OFL test fonts stored in this repository.

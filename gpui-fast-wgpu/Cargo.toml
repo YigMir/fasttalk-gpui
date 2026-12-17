@@ -55,4 +55,4 @@ wgpu = { version = "=30.0.1", default-features = false, features = ["std", "meta
 wgpu = { version = "=30.0.1", default-features = true }
 
 [dev-dependencies]
-naga = { workspace = true }
+naga = { version = "30.0.2", features = ["wgsl-in"] }

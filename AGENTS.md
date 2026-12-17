@@ -1,46 +1,28 @@
-# third_party/gpui: the vendored GPUI trees ([root AGENTS.md](../../AGENTS.md))
+# fasttalk-gpui
+
+Standalone repository of Fast Talk's patched open-source GPUI (`longbridge/gpui-fast`) and `Rhein-Industries/gpui-macos` crates (Apache-2.0 / MIT).
 
 ## Owns
 
-Five trees, all members of the cargo workspace and used by both builds: `gpui-fast-core` (package `gpui-fast`, lib
-`gpui`), `gpui-fast-linux`, `gpui-fast-wgpu`, `gpui-fast-windows` and `gpui-macos` (the widget kit, with five kit
-crates inside it). Their manifests name no `ft-*` crate: the first-party crates depend on them, never the reverse.
+Five patched trees (10 Cargo packages) consumed by `YigMir/fasttalk-windows-linux` via a pinned 40-character commit SHA in `third_party/gpui.lock` and `Cargo.toml`:
+`gpui-fast-core` (`gpui-fast`, lib `gpui`), `gpui-fast-linux`, `gpui-fast-wgpu`, `gpui-fast-windows`, and `gpui-macos` (plus its five `vendor/gpui-*` kit crates).
+This repository is **PUBLIC**: never commit proprietary Fast Talk business logic, secrets, credentials, or non-open-source files.
 
 ## Entry points
 
-- Root `Cargo.toml`: `[patch.crates-io]` points `gpui-fast`, `gpui-fast-windows`, `gpui-fast-linux` and
-  `gpui-fast-wgpu` at their trees; `gpui-macos` and its `-base`, `-kit` and `-component` crates are
-  `[workspace.dependencies]` paths. `ft-ui`, `ft-glass` and `ft-app` depend on `gpui-macos` with no target gate.
-- Each tree's `PATCHES.md` lists its local changes. [UPSTREAM.md](UPSTREAM.md) says where each tree came from and has one
-  row per change with what fails without it ("no check" when nothing does). It stays the reference.
-- The gates that read the trees: `single-gpui-check`, `vendor-patch-check`, `shader-validate` (`checks_vendor.rs`) and
-  `static-font-check` (`checks_assets.rs`), listed in [tools/xtask](../../tools/xtask/AGENTS.md).
+- `Cargo.toml`: standalone workspace manifest with `[patch.crates-io]` for local verification.
+- `UPSTREAM.md`: upstream baselines and patch inventory across all five trees.
+- Each tree's `PATCHES.md`: change log required by `fasttalk-windows-linux`'s `xtask vendor-patch-check`.
+- `assets/fonts/`: minimal SIL OFL 1.1 static TTF test fixtures for `gpui-fast-core` and `gpui-fast-wgpu` tests.
 
 ## Commands
 
-After a change: `make check` (the gates and clippy), `make test` and `make windows-check`. The trees serve both builds,
-so a Linux pass alone is not enough.
+- `cargo check --workspace` — verify all 10 crates compile cleanly on Linux.
+- After landing a change here, bump `third_party/gpui.lock` and the `rev = "..."` pins in `YigMir/fasttalk-windows-linux` and run `make check`, `make test`, and `make windows-check` there.
 
-## Invariants and traps
+## Invariants
 
-- A change to a tree gets its `PATCHES.md` line and its `UPSTREAM.md` row in the same change. Nothing fails without
-  them: as to `PATCHES.md`, `vendor-patch-check` only checks that the five files exist, not that they hold your line.
-- Tree code is outside the first-party checks: clippy runs with `--no-deps`, `make fmt-check` names the first-party
-  crates only, and no make target or CI step runs a tree's own tests (`make test` runs the first-party crates).
-- `Cargo.lock` holds exactly one `gpui-fast`, version 0.1.17. `single-gpui-check` carries that literal, so a GPUI
-  upgrade changes the gate as well.
-- The `gpui-pre-*` packages in `Cargo.lock` are the engine's own dependencies (`=0.3.12`, set in
-  `third_party/gpui/gpui-fast-core/Cargo.toml`). The gate forbids six by name (`-platform`, `-wgpu`, `-windows`,
-  `-linux`, `-web`, `-macos`), not the pattern: do not remove the others.
-- `vendor-patch-check` also fails on a path starting with `../` in the root `Cargo.toml`, and when the marker text of a
-  local patch is gone from a file it reads (`vendor_patch_check` lists them).
-- `shader-validate` validates the WGSL of `gpui-fast-wgpu` with naga but only searches
-  `third_party/gpui/gpui-fast-windows/src/shaders.hlsl` for nine names: no gate compiles the HLSL.
-- `gpui-macos` is not a macOS build: removing or renaming it breaks `ft-ui`, `ft-glass` and `ft-app` on both systems.
-
-## Read when
-
-- [change-vendored-gpui](../../docs/solutions/workflow-issues/change-vendored-gpui.md): before the first edit in a tree
-  and before the commit; the steps and what each gate holds.
-- [gpui-macos-stays](../../docs/solutions/tooling-decisions/gpui-macos-stays.md): before proposing to remove, rename or
-  slim `gpui-macos`.
+- Every change to a tree gets a line in that tree's `PATCHES.md` and a row in `UPSTREAM.md` in the same commit.
+- Keep `gpui-fast` at `0.1.17` unless intentionally upgrading and updating `fasttalk-windows-linux`'s `single-gpui-check`.
+- Preserve all local patch markers verified by `fasttalk-windows-linux`'s `vendor-patch-check` and `shader-validate` (`windows-manifest-provided-by-host`, `WS_EX_NOACTIVATE`, no `VK_MENU`, no `Helvetica Neue` / `.SystemUIFont`, `Geist Mono`, `FT_ALLOW_SOFTWARE_RENDERER`, backdrop blur WGSL/HLSL entry points).
+- `gpui-macos` is used unconditionally on both Linux and Windows; do not drop or platform-gate it out.

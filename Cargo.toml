@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = [
+    "gpui-fast-core",
+    "gpui-fast-windows",
+    "gpui-fast-linux",
+    "gpui-fast-wgpu",
+    "gpui-macos",
+    "gpui-macos/vendor/gpui-base",
+    "gpui-macos/vendor/gpui-kit",
+    "gpui-macos/vendor/gpui-kit-assets",
+    "gpui-macos/vendor/gpui-component",
+    "gpui-macos/vendor/gpui-component-macros",
+]
+exclude = ["gpui-macos/licenses"]
+
+[patch.crates-io]
+gpui-fast = { path = "gpui-fast-core" }
+gpui-fast-windows = { path = "gpui-fast-windows" }
+gpui-fast-linux = { path = "gpui-fast-linux" }
+gpui-fast-wgpu = { path = "gpui-fast-wgpu" }

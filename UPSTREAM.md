@@ -1,20 +1,18 @@
-# Vendored GPUI trees: upstream, local changes, checks
+# Fast Talk GPUI trees: upstream, local changes, checks
 
-The Windows and Linux app builds on ten vendored packages under `third_party/gpui/`.
-The monorepo's `desktop/vendor/` is the old name of this folder; some `PATCHES.md` files name it.
+`YigMir/fasttalk-gpui` hosts the ten patched open-source GPUI and `gpui-macos` packages consumed by
+`YigMir/fasttalk-windows-linux` via a pinned 40-character commit SHA in `third_party/gpui.lock`.
+The older paths `desktop/vendor/` and `third_party/gpui/` appear in historical `PATCHES.md` entries.
 
-How they are wired (root `Cargo.toml`):
+How they are wired in `YigMir/fasttalk-windows-linux` (root `Cargo.toml`):
 
-- All ten are workspace members.
-- `[patch.crates-io]` points `gpui-fast`, `gpui-fast-windows`, `gpui-fast-linux` and `gpui-fast-wgpu` at the
-  four `gpui-fast-*` trees, so every crates.io dependent resolves to the vendored copies.
-- `gpui-macos`, `gpui-macos-base`, `gpui-macos-kit` and `gpui-macos-component` are path dependencies in
-  `[workspace.dependencies]`. The other two kit crates are reached through those four.
+- `[patch.crates-io]` points `gpui-fast`, `gpui-fast-windows`, `gpui-fast-linux`, and `gpui-fast-wgpu`
+  at this repository at the exact commit SHA pinned in `third_party/gpui.lock`.
+- `gpui-macos`, `gpui-macos-base`, `gpui-macos-kit`, and `gpui-macos-component` are pinned git dependencies
+  in `[workspace.dependencies]` at the same commit SHA. The other two kit crates are reached via relative paths.
 
-The gates are `cargo xtask single-gpui-check`, `vendor-patch-check`, `shader-validate` (all in
-`tools/xtask/src/checks_vendor.rs`) and `static-font-check` (`tools/xtask/src/checks_assets.rs`).
-`vendor-patch-check` also fails when any of the five `PATCHES.md` files is missing, or when the root
-`Cargo.toml` names a path starting with `../`. "No check" means that no gate or test verifies the change.
+The consumer gates in `fasttalk-windows-linux` are `cargo xtask single-gpui-check`, `vendor-patch-check`,
+and `shader-validate` (`tools/xtask/src/checks_vendor.rs`). "No check" means no automated gate verifies that row.
 
 ## `third_party/gpui/gpui-fast-core` (package `gpui-fast`, lib `gpui`)
 
@@ -33,6 +31,7 @@ Upstream: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d`, `gpui-fast = 0.1.1
 | 9 | `reuse_retained_prepaint` tolerates ranges that differ only in a11y ops (debug panic after a reader let go) | no check |
 | 10 | The bundled-font `include_bytes!` paths climb one more folder after the move to `third_party/gpui/` | compile error in `src/svg_renderer.rs` |
 | 11 | Pruned unbuilt upstream `benches/`, `docs/`, and `examples/` (keeping only `examples/image/exif-orientation-rotate-180.jpg`) | no check |
+| 12 | Standalone extraction into `YigMir/fasttalk-gpui`: bundled test fonts moved to `assets/fonts/` (`../../assets/fonts/`) | compile error in `src/svg_renderer.rs` tests |
 
 ## `third_party/gpui/gpui-fast-linux` (lib `gpui_linux`)
 
@@ -69,6 +68,7 @@ Upstream: `longbridge/gpui-fast` (`crates/gpui_wgpu`) @ `793a29d`, `gpui-fast-wg
 | 4 | `WGPU_BACKEND` honoured; GL tried before Vulkan when all adapters are CPU (lavapipe paints nothing); `report_cannot_draw` to stderr (A21) | no check |
 | 5 | Test-font `include_bytes!` paths climb one more folder after the move | the crate's tests fail to compile (no make target or CI step builds them) |
 | 6 | Pruned unbuilt `benches/` (`autobenches = false`) | no check |
+| 7 | Standalone extraction into `YigMir/fasttalk-gpui`: test-font `include_bytes!` paths updated to `../../assets/fonts/` | compile error in `src/cosmic_text_system.rs` tests |
 
 ## `third_party/gpui/gpui-fast-windows` (lib `gpui_windows`)
 
