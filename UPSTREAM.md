@@ -54,6 +54,7 @@ Upstream: `Cargo.toml` gives `repository = "https://github.com/longbridge/gpui-f
 | `visible_bounds` reads `_NET_WORKAREA`, so windows clear panels (w29a) | no check |
 | Pop-ups are created at their exact origin, without the 2 px window-manager offset (w29a) | no check |
 | `compute_wm_size_hints` scales non-resizable `WM_NORMAL_HINTS` and `window_min_size` to physical device pixels on HiDPI X11 | `non_resizable_wm_normal_hints_use_scaled_physical_pixels` unit test |
+| `x11_focus::should_ignore` ignores `FocusIn`/`FocusOut` with `NotifyMode::GRAB` or `UNGRAB` while honoring `NORMAL` and `WHILE_GRABBED` | `fast::x11_focus::tests` unit tests (`ignores_inferior_and_transient_grab_ungrab_modes`, `honors_normal_and_while_grabbed_focus_changes`) |
 
 ## `third_party/gpui/gpui-fast-wgpu` (lib `gpui_wgpu`)
 
