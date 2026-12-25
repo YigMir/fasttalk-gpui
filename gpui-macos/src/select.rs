@@ -445,6 +445,23 @@ fn choice_keys(
     action!(gpui_kit::base::input::MoveDown, "down");
     action!(gpui_kit::base::input::IndentInline, "tab");
     action!(gpui_kit::base::input::OutdentInline, "shift-tab");
+    macro_rules! open_tab_action {
+        ($ty:ty, $key:expr) => {{
+            let target = state.clone();
+            root = root.capture_action(move |_: &$ty, window, cx| {
+                let state = target.read(cx);
+                if state.disabled || !state.open {
+                    return;
+                }
+                cx.stop_propagation();
+                target.update(cx, |state, cx| state.handle_key($key, window, cx));
+            });
+        }};
+    }
+    open_tab_action!(gpui_kit::base::root::Tab, "tab");
+    open_tab_action!(gpui_kit::base::root::TabPrev, "shift-tab");
+    open_tab_action!(crate::focus::Next, "tab");
+    open_tab_action!(crate::focus::Previous, "shift-tab");
     let target = state.clone();
     root.capture_key_down(move |event, window, cx| {
         if target.read(cx).disabled {
@@ -1194,6 +1211,215 @@ mod tests {
                 focused,
                 Some((gpui_kit::Role::ListBoxOption, Some("Last".to_owned()))),
                 "arrowing in an open Select must report the highlighted option as focused in the a11y tree"
+            );
+        });
+    }
+
+    #[gpui_kit::test]
+    fn tab_in_open_select_inside_root_closes_popup_and_advances_owner_focus(
+        cx: &mut TestAppContext,
+    ) {
+        use crate::native::{GlassPanelHandle, GlassPanelOptions, open_glass_panel};
+        use gpui_kit::base::{PopupContentFactory, PopupPresenter};
+
+        struct RootSelectHost {
+            before: gpui_kit::FocusHandle,
+            after: gpui_kit::FocusHandle,
+            select: Entity<ChoiceState>,
+        }
+        impl Render for RootSelectHost {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .id("before")
+                            .track_focus(&self.before.clone().tab_stop(true))
+                            .child("Before"),
+                    )
+                    .child(select("root-select", &self.select, window, cx))
+                    .child(
+                        div()
+                            .id("after")
+                            .track_focus(&self.after.clone().tab_stop(true))
+                            .child("After"),
+                    )
+            }
+        }
+        struct PopupContent {
+            factory: PopupContentFactory,
+        }
+        impl Render for PopupContent {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                (self.factory)(window, cx)
+            }
+        }
+
+        // Part 1: Separate native GlassPanel popup window (both owner and popup hosted in Root).
+        let (before, after, state, panel_slot, cx) = {
+            let panel_slot: Rc<RefCell<Option<GlassPanelHandle<PopupContent>>>> = Rc::default();
+            let mut before_out = None;
+            let mut after_out = None;
+            let mut state_out = None;
+            let (_root, cx) = cx.add_window_view(|window, cx| {
+                crate::init(cx);
+                let items = vec![
+                    ChoiceItem::new("first", "First"),
+                    ChoiceItem::new("second", "Second"),
+                ];
+                let state = cx.new(|cx| {
+                    let mut state = ChoiceState::new(items, window, cx);
+                    state.set_selected(Some(0), cx);
+                    state
+                });
+                let before = cx.focus_handle();
+                let after = cx.focus_handle();
+                let trigger = state.read(cx).trigger_focus.clone();
+                trigger.focus(window, cx);
+                before_out = Some(before.clone());
+                after_out = Some(after.clone());
+                state_out = Some(state.clone());
+                let host = cx.new(|_| RootSelectHost {
+                    before,
+                    after,
+                    select: state,
+                });
+                gpui_kit::base::Root::new(host, window, cx)
+            });
+            let slot_for_presenter = panel_slot.clone();
+            cx.update(|_, cx| {
+                cx.set_global(PopupPresenter(Rc::new(move |request, owner, cx| {
+                    let mut slot = slot_for_presenter.borrow_mut();
+                    if let Some(panel) = slot.as_ref()
+                        && panel.is_open()
+                    {
+                        panel.content().update(cx, |content, cx| {
+                            content.factory = request.content;
+                            cx.notify();
+                        });
+                        return true;
+                    }
+                    let mut opts = GlassPanelOptions::new(request.bounds);
+                    opts.focus = request.focus;
+                    opts.dismiss_on_deactivate = false;
+                    let on_dismiss = request.on_dismiss;
+                    let panel = open_glass_panel(
+                        opts,
+                        owner,
+                        cx,
+                        |_, cx| {
+                            cx.new(|_| PopupContent {
+                                factory: request.content,
+                            })
+                        },
+                        move |owner, cx| {
+                            if let Some(cb) = on_dismiss.as_ref() {
+                                cb(owner, cx);
+                            }
+                        },
+                    )
+                    .expect("open glass panel");
+                    *slot = Some(panel);
+                    true
+                })));
+            });
+            (
+                before_out.unwrap(),
+                after_out.unwrap(),
+                state_out.unwrap(),
+                panel_slot,
+                cx,
+            )
+        };
+
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_keystrokes("space");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+        });
+        let popup_window = panel_slot
+            .borrow()
+            .as_ref()
+            .expect("popup window opened")
+            .window_handle();
+        let mut popup_cx = VisualTestContext::from_window(popup_window, cx);
+        popup_cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        popup_cx.simulate_keystrokes("tab");
+        popup_cx.run_until_parked();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(
+                !state.read(cx).open,
+                "Tab inside an open Select popup window must close the popup"
+            );
+            assert!(
+                after.is_focused(window),
+                "Tab inside an open Select popup window must advance owner focus to after"
+            );
+        });
+
+        // Reopen and press Shift+Tab: closes popup and moves owner focus backward to before.
+        cx.update(|window, cx| {
+            let trigger = state.read(cx).trigger_focus.clone();
+            trigger.focus(window, cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_keystrokes("space");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+        });
+        let popup_window = panel_slot
+            .borrow()
+            .as_ref()
+            .expect("popup window reopened")
+            .window_handle();
+        let mut popup_cx = VisualTestContext::from_window(popup_window, cx);
+        popup_cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        popup_cx.simulate_keystrokes("shift-tab");
+        popup_cx.run_until_parked();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(
+                !state.read(cx).open,
+                "Shift+Tab inside an open Select popup window must close the popup"
+            );
+            assert!(
+                before.is_focused(window),
+                "Shift+Tab inside an open Select popup window must move owner focus backward to before"
+            );
+        });
+
+        // Part 2: Inline popup inside Root (no native popup presenter).
+        cx.update(|window, cx| {
+            cx.remove_global::<PopupPresenter>();
+            let trigger = state.read(cx).trigger_focus.clone();
+            trigger.focus(window, cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_keystrokes("space");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+        });
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(
+                !state.read(cx).open,
+                "Tab inside an open inline Select popup under Root must close the popup"
+            );
+            assert!(
+                after.is_focused(window),
+                "Tab inside an open inline Select popup under Root must advance focus to after"
             );
         });
     }

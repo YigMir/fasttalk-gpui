@@ -60,7 +60,7 @@ mod radio;
 mod radio_group;
 mod reduce_motion;
 mod resizable;
-mod root;
+pub mod root;
 mod scroll_bounce;
 mod scrollable_mask;
 mod scrollbar;

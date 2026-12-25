@@ -32,7 +32,7 @@ Upstream: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d`, `gpui-fast = 0.1.1
 | 10 | The bundled-font `include_bytes!` paths climb one more folder after the move to `third_party/gpui/` | compile error in `src/svg_renderer.rs` |
 | 11 | Pruned unbuilt upstream `benches/`, `docs/`, and `examples/` (keeping only `examples/image/exif-orientation-rotate-180.jpg`) | no check |
 | 12 | Standalone extraction into `YigMir/fasttalk-gpui`: bundled test fonts moved to `assets/fonts/` (`../../assets/fonts/`) | compile error in `src/svg_renderer.rs` tests |
-| 13 | `TabStopIndex::build` (`src/fast/tab_stop.rs`) keeps at most one active tab stop per `FocusId` (the last insertion), fixing Shift+Tab traps when two elements track one handle | `tab_stop::tests::duplicate_handle_is_one_tab_stop_in_both_directions` |
+| 13 | `TabStopIndex::build` (`src/fast/tab_stop.rs`) keeps at most one active tab stop per `FocusId` (the last `tab_stop(true)` insertion, preserving an earlier stop when a `tab_stop(false)` follows), fixing Shift+Tab traps when two elements track one handle | `tab_stop::tests::duplicate_handle_is_one_tab_stop_in_both_directions`, `tab_stop::tests::non_stop_reinsertion_preserves_earlier_tab_stop` |
 
 ## `third_party/gpui/gpui-fast-linux` (lib `gpui_linux`)
 
@@ -100,7 +100,7 @@ Upstream: `Rhein-Industries/gpui-macos` @ `8e27a49` (`PATCHES.md`). `Cargo.toml`
 | A11-01 | Square glass layers without a host underlay use the theme's inset tone (the sidebar no longer vanishes) | no check |
 | B7-10 | An empty input keeps one empty `TextRun`, so the AT-SPI Text interface exists from the first frame | no check |
 | Trim | Pruned unbuilt upstream `docs/images/`, `examples/`, `scripts/`, `tools/`, `.github/`, nested `Cargo.lock`, and `rust-toolchain.toml` | no check |
-| Select keyboard | `"Select"`/`"Combobox"` key context and `Role::Group` on `choice_content`, plus popup-window open/close focus restoration (`src/select.rs`) | `select::tests::shift_tab_leaves_select_backward_to_previous_control`, `select::tests::native_popup_select_navigates_commits_and_restores_owner_focus`, `select::tests::select_exposes_combobox_and_active_option_to_accessibility` |
+| Select keyboard | Export `gpui_base::root`, set `"Select"`/`"Combobox"` key context and `Role::Group` on `choice_content`, capture `root::Tab`/`TabPrev` and `focus::Next`/`Previous` while open, and restore popup-window focus (`src/select.rs`, `vendor/gpui-base/src/lib.rs`) | `select::tests::shift_tab_leaves_select_backward_to_previous_control`, `select::tests::native_popup_select_navigates_commits_and_restores_owner_focus`, `select::tests::select_exposes_combobox_and_active_option_to_accessibility`, `select::tests::tab_in_open_select_inside_root_closes_popup_and_advances_owner_focus` |
 
 CPU1-01 changes `vendor/gpui-base` and is listed under that package below.
 
