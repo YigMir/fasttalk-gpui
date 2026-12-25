@@ -104,10 +104,16 @@ impl TabStopIndex {
                         node_insertion_index,
                         tab_stop: focus_handle.tab_stop,
                     };
-                    if let Some(prev_pos) = order_pos.insert(focus_handle.id, index.order.len()) {
-                        index.order[prev_pos].tab_stop = false;
+                    if focus_handle.tab_stop {
+                        if let Some(prev_pos) =
+                            order_pos.insert(focus_handle.id, index.order.len())
+                        {
+                            index.order[prev_pos].tab_stop = false;
+                        }
+                        index.by_id.insert(focus_handle.id, node.clone());
+                    } else if !order_pos.contains_key(&focus_handle.id) {
+                        index.by_id.insert(focus_handle.id, node.clone());
                     }
-                    index.by_id.insert(focus_handle.id, node.clone());
                     index.order.push(node);
                 }
                 TabStopOperation::Group(tab_index) => path.0.push(*tab_index),
@@ -330,6 +336,32 @@ mod tests {
         assert_eq!(solo.tab_stop_count(), 1);
         assert_eq!(solo.next(Some(&picker.id)), Some(picker.clone()));
         assert_eq!(solo.prev(Some(&picker.id)), Some(picker.clone()));
+    }
+
+    #[test]
+    fn non_stop_reinsertion_preserves_earlier_tab_stop() {
+        let focus_map = Arc::new(RwLock::new(FocusMap::default()));
+        let mut map = TabStopMap::default();
+        let before = FocusHandle::new(&focus_map).tab_stop(true);
+        let control = FocusHandle::new(&focus_map).tab_stop(true);
+        let after = FocusHandle::new(&focus_map).tab_stop(true);
+
+        map.insert(&before);
+        map.insert(&control);
+        // A later non-stop tracking of the same FocusHandle must not drop its tab stop.
+        let control_non_stop = control.clone().tab_stop(false);
+        map.insert(&control_non_stop);
+        map.insert(&after);
+
+        assert_eq!(
+            map.tab_stop_count(),
+            3,
+            "a later tab_stop(false) insertion must not drop an earlier tab stop for the same FocusId"
+        );
+        assert_eq!(map.next(Some(&before.id)), Some(control.clone()));
+        assert_eq!(map.next(Some(&control.id)), Some(after.clone()));
+        assert_eq!(map.prev(Some(&after.id)), Some(control.clone()));
+        assert_eq!(map.prev(Some(&control.id)), Some(before));
     }
 
     #[test]

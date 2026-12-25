@@ -34,6 +34,7 @@ Upstream baseline: `longbridge/gpui-fast` (`crates/gpui`) @ `793a29d` (`gpui-fas
     uncompiled examples and demo assets (`autoexamples = false`, `autobenches = false`).
 12. `src/svg_renderer.rs` (standalone extraction into `YigMir/fasttalk-gpui`, 2026-12-17): updated bundled-font
     test `include_bytes!` paths to `../../assets/fonts/` using the minimal OFL test fonts stored in this repository.
-13. `src/fast/tab_stop.rs`: `TabStopIndex::build` clears `tab_stop` on any earlier insertion of the same
-    `FocusId` so a focus handle tracked by both an outer semantic control (such as `Select`'s `Role::ComboBox`)
-    and an inner key wrapper produces one tab stop at its last insertion and never traps Shift+Tab.
+13. `src/fast/tab_stop.rs`: `TabStopIndex::build` clears `tab_stop` on any earlier tab-stop insertion of the same
+    `FocusId` only when the later insertion is itself a tab stop, so a focus handle tracked by both an outer semantic
+    control (such as `Select`'s `Role::ComboBox`) and an inner key wrapper produces one tab stop without losing it to
+    a later `tab_stop(false)` tracking and never traps Shift+Tab.
