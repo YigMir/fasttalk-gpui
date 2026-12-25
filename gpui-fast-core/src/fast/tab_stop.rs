@@ -86,12 +86,14 @@ impl PartialOrd for TabStopNode {
 }
 
 impl TabStopIndex {
-    /// Replays `history` the way upstream's eager insertions built the map:
-    /// the last insertion of a focus id wins its lookup, while every
-    /// insertion keeps its place in the order.
+    /// Replays `history` to build tab order and lookup. When a focus handle is
+    /// inserted more than once (for example an outer control and an inner key
+    /// wrapper tracking the same handle), only its last insertion remains a tab
+    /// stop so backward Tab never lands back on the earlier duplicate.
     fn build(history: &[TabStopOperation]) -> Self {
         let mut path = TabStopPath::default();
         let mut index = Self::default();
+        let mut order_pos: FxHashMap<FocusId, usize> = FxHashMap::default();
         for (node_insertion_index, operation) in history.iter().enumerate() {
             match operation {
                 TabStopOperation::Insert(focus_handle) => {
@@ -102,6 +104,9 @@ impl TabStopIndex {
                         node_insertion_index,
                         tab_stop: focus_handle.tab_stop,
                     };
+                    if let Some(prev_pos) = order_pos.insert(focus_handle.id, index.order.len()) {
+                        index.order[prev_pos].tab_stop = false;
+                    }
                     index.by_id.insert(focus_handle.id, node.clone());
                     index.order.push(node);
                 }
@@ -247,8 +252,7 @@ mod tests {
     }
 
     /// Replaying a frame's history gives the order inserting it did, and a
-    /// handle inserted twice is found at its last insertion, as upstream's
-    /// eagerly kept lookup found it.
+    /// handle inserted twice keeps a single tab stop at its last insertion.
     #[test]
     fn replay_and_repeated_handles_match_inserting() {
         let focus_map = Arc::new(RwLock::new(FocusMap::default()));
@@ -262,23 +266,70 @@ mod tests {
         painted.end_group();
         painted.insert(&c);
         painted.insert(&a);
-        // Tab order: a (first insertion), c, a (last insertion), then the
-        // group holding b.
+        // Effective tab order: c, a (last insertion), then the group holding b.
 
         let mut replayed = TabStopMap::default();
         replayed.replay(&painted.insertion_history);
         for map in [&painted, &replayed] {
             assert_eq!(map.tab_stop_count(), 3);
-            assert_eq!(map.next(None), Some(a.clone()));
+            assert_eq!(map.next(None), Some(c.clone()));
+            assert_eq!(map.next(Some(&c.id)), Some(a.clone()));
             assert_eq!(
                 map.next(Some(&a.id)),
                 Some(b.clone()),
                 "a is found at its last insertion"
             );
             assert_eq!(map.prev(Some(&a.id)), Some(c.clone()));
-            assert_eq!(map.next(Some(&b.id)), Some(a.clone()), "b is last");
-            assert_eq!(map.prev(Some(&c.id)), Some(a.clone()));
+            assert_eq!(map.next(Some(&b.id)), Some(c.clone()), "b wraps to first stop c");
+            assert_eq!(map.prev(Some(&c.id)), Some(b.clone()), "c wraps to last stop b");
         }
+    }
+
+    /// Two elements tracking the same focus handle (such as an outer ComboBox
+    /// and an inner key-handling div) form one tab stop: Shift+Tab moves past
+    /// it instead of landing on the earlier duplicate, including inside a group
+    /// and when it is the only stop.
+    #[test]
+    fn duplicate_handle_is_one_tab_stop_in_both_directions() {
+        let focus_map = Arc::new(RwLock::new(FocusMap::default()));
+        let before = FocusHandle::new(&focus_map).tab_stop(true);
+        let picker = FocusHandle::new(&focus_map).tab_stop(true);
+        let after = FocusHandle::new(&focus_map).tab_stop(true);
+
+        // Plain list: before, picker (twice), after.
+        let mut map = TabStopMap::default();
+        map.insert(&before);
+        map.insert(&picker);
+        map.insert(&picker);
+        map.insert(&after);
+        let mut replayed = TabStopMap::default();
+        replayed.replay(&map.insertion_history);
+        for m in [&map, &replayed] {
+            assert_eq!(m.tab_stop_count(), 3);
+            assert_eq!(m.next(Some(&before.id)), Some(picker.clone()));
+            assert_eq!(m.next(Some(&picker.id)), Some(after.clone()));
+            assert_eq!(m.prev(Some(&after.id)), Some(picker.clone()));
+            assert_eq!(m.prev(Some(&picker.id)), Some(before.clone()));
+        }
+
+        // Inside a tab group.
+        let mut grouped = TabStopMap::default();
+        grouped.begin_group(0);
+        grouped.insert(&before);
+        grouped.insert(&picker);
+        grouped.insert(&picker);
+        grouped.insert(&after);
+        grouped.end_group();
+        assert_eq!(grouped.prev(Some(&picker.id)), Some(before.clone()));
+        assert_eq!(grouped.next(Some(&picker.id)), Some(after.clone()));
+
+        // When the duplicated handle is the only tab stop.
+        let mut solo = TabStopMap::default();
+        solo.insert(&picker);
+        solo.insert(&picker);
+        assert_eq!(solo.tab_stop_count(), 1);
+        assert_eq!(solo.next(Some(&picker.id)), Some(picker.clone()));
+        assert_eq!(solo.prev(Some(&picker.id)), Some(picker.clone()));
     }
 
     #[test]

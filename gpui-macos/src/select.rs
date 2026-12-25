@@ -43,6 +43,8 @@ pub struct ChoiceState {
     placeholder: SharedString,
     trigger_focus: FocusHandle,
     popup_focus: FocusHandle,
+    owner_window: Option<gpui_kit::AnyWindowHandle>,
+    pending_tab: Option<bool>,
     query: Entity<InputState>,
     searchable: bool,
     scroll: gpui_kit::UniformListScrollHandle,
@@ -88,6 +90,8 @@ impl ChoiceState {
             placeholder: "Choose an option…".into(),
             trigger_focus: cx.focus_handle(),
             popup_focus: cx.focus_handle(),
+            owner_window: None,
+            pending_tab: None,
             query,
             searchable: false,
             scroll: gpui_kit::UniformListScrollHandle::new(),
@@ -145,12 +149,24 @@ impl ChoiceState {
         *cache = Some((query, visible.clone()));
         visible
     }
+    fn in_popup_window(&self, window: &Window) -> bool {
+        self.owner_window
+            .is_some_and(|owner| owner != window.window_handle())
+    }
+
+    fn uses_popup_window(window: &Window, cx: &App) -> bool {
+        cx.has_global::<gpui_kit::base::PopupPresenter>()
+            && !cx.macos().reduce_transparency
+            && crate::native::glass_available(window)
+    }
+
     fn set_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled || self.open == open {
             return;
         }
         self.open = open;
         if open {
+            self.pending_tab = None;
             if self.searchable {
                 let style = cx.macos().input_style();
                 self.query.update(cx, |query, cx| {
@@ -168,11 +184,19 @@ impl ChoiceState {
                 self.scroll
                     .scroll_to_item(cursor, gpui_kit::ScrollStrategy::Nearest);
             }
-            if self.searchable {
+            if Self::uses_popup_window(window, cx) {
+                // Keep the owner window's focus on the trigger so GlassPanel snapshots it
+                // as previous_focus and restores it when the popup window closes.
+                self.trigger_focus.focus(window, cx);
+            } else if self.searchable {
                 self.query.update(cx, |query, cx| query.focus(window, cx));
             } else {
                 self.popup_focus.focus(window, cx);
             }
+        } else if self.in_popup_window(window) {
+            // Closing from inside the separate popup window: remove it so GlassPanel::finish
+            // restores owner focus and runs on_dismiss on the owner window.
+            window.remove_window();
         } else {
             self.trigger_focus.focus(window, cx);
         }
@@ -203,11 +227,17 @@ impl ChoiceState {
             }
             "escape" => self.set_open(false, window, cx),
             "tab" | "shift-tab" => {
-                self.set_open(false, window, cx);
-                if key == "tab" {
-                    window.focus_next(cx);
+                let backward = key == "shift-tab";
+                if self.open && self.in_popup_window(window) {
+                    self.pending_tab = Some(backward);
+                    self.set_open(false, window, cx);
                 } else {
-                    window.focus_prev(cx);
+                    self.set_open(false, window, cx);
+                    if backward {
+                        window.focus_prev(cx);
+                    } else {
+                        window.focus_next(cx);
+                    }
                 }
             }
             _ => {}
@@ -304,7 +334,11 @@ fn presentation(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
-    state.update(cx, |state, _| state.searchable = searchable);
+    let owner_window = window.window_handle();
+    state.update(cx, |state, _| {
+        state.searchable = searchable;
+        state.owner_window = Some(owner_window);
+    });
     let t = cx.macos().clone();
     let window_active = window.is_window_active();
     let choice = state.read(cx);
@@ -360,6 +394,13 @@ fn presentation(
                 close.update(cx, |state, cx| {
                     state.set_open(false, window, cx);
                     state.trigger_focus.focus(window, cx);
+                    if let Some(backward) = state.pending_tab.take() {
+                        if backward {
+                            window.focus_prev(cx);
+                        } else {
+                            window.focus_next(cx);
+                        }
+                    }
                 })
             });
     }
@@ -459,7 +500,8 @@ fn choice_content(
     let visible = choice.visible(cx);
     let scroll = choice.scroll.clone();
     let popup_width = choice.popup_width;
-    if crate::native::is_glass_popup(window) {
+    let accessible_label = choice.label.clone();
+    if choice.in_popup_window(window) {
         let first = window.use_keyed_state("choice-native-focus", cx, |_, _| true);
         if *first.read(cx) {
             first.update(cx, |first, _| *first = false);
@@ -474,7 +516,10 @@ fn choice_content(
     let confirm = state.clone();
     let mut content = div()
         .id("choice-popup")
+        .role(gpui_kit::Role::Group)
+        .aria_label(accessible_label)
         .debug_selector(|| "macos-choice-popup".into())
+        .key_context(if searchable { "Combobox" } else { "Select" })
         .track_focus(&focus)
         .w(popup_width)
         .max_w(gpui_kit::relative(1.))
@@ -953,5 +998,203 @@ mod tests {
         );
         cx.simulate_keystrokes("enter");
         cx.update(|_, cx| assert_eq!(state.read(cx).selected().unwrap().value.as_ref(), "9999"));
+    }
+
+    #[gpui_kit::test]
+    fn shift_tab_leaves_select_backward_to_previous_control(cx: &mut TestAppContext) {
+        for searchable in [false, true] {
+            let (state, cx) = harness(cx, searchable, false);
+            cx.simulate_keystrokes("shift-tab");
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                assert!(
+                    !state.read(cx).trigger_focus.is_focused(window),
+                    "Shift+Tab must leave control backward (searchable={searchable})"
+                );
+                assert!(window.focused(cx).is_some());
+            });
+            cx.simulate_keystrokes("tab");
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                assert!(
+                    state.read(cx).trigger_focus.is_focused(window),
+                    "Tab from the previous control must return to control (searchable={searchable})"
+                );
+            });
+        }
+    }
+
+    #[gpui_kit::test]
+    fn native_popup_select_navigates_commits_and_restores_owner_focus(cx: &mut TestAppContext) {
+        use crate::native::{GlassPanelHandle, GlassPanelOptions, open_glass_panel};
+        use gpui_kit::base::{PopupContentFactory, PopupPresenter};
+
+        struct PopupContent {
+            factory: PopupContentFactory,
+        }
+        impl Render for PopupContent {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                (self.factory)(window, cx)
+            }
+        }
+
+        let (state, cx) = harness(cx, false, false);
+        let panel_slot: Rc<RefCell<Option<GlassPanelHandle<PopupContent>>>> = Rc::default();
+        let slot_for_presenter = panel_slot.clone();
+        cx.update(|_, cx| {
+            cx.set_global(PopupPresenter(Rc::new(move |request, owner, cx| {
+                let mut slot = slot_for_presenter.borrow_mut();
+                if let Some(panel) = slot.as_ref()
+                    && panel.is_open()
+                {
+                    panel.content().update(cx, |content, cx| {
+                        content.factory = request.content;
+                        cx.notify();
+                    });
+                    return true;
+                }
+                let mut opts = GlassPanelOptions::new(request.bounds);
+                opts.focus = request.focus;
+                opts.dismiss_on_deactivate = false;
+                let on_dismiss = request.on_dismiss;
+                let panel = open_glass_panel(
+                    opts,
+                    owner,
+                    cx,
+                    |_, cx| {
+                        cx.new(|_| PopupContent {
+                            factory: request.content,
+                        })
+                    },
+                    move |owner, cx| {
+                        if let Some(cb) = on_dismiss.as_ref() {
+                            cb(owner, cx);
+                        }
+                    },
+                )
+                .expect("open glass panel");
+                *slot = Some(panel);
+                true
+            })));
+        });
+
+        // 1. Open with Space, navigate Down (skips disabled), commit with Return.
+        cx.simulate_keystrokes("space");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+        });
+        let popup_window = panel_slot
+            .borrow()
+            .as_ref()
+            .expect("popup window opened")
+            .window_handle();
+        let mut popup_cx = VisualTestContext::from_window(popup_window, cx);
+        popup_cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        popup_cx.simulate_keystrokes("down enter");
+        popup_cx.run_until_parked();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(
+                state.read(cx).selected().unwrap().value.as_ref(),
+                "last",
+                "Down then Return in a separate popup window must skip disabled and commit"
+            );
+            assert!(!state.read(cx).open);
+            assert!(
+                state.read(cx).trigger_focus.is_focused(window),
+                "owner window must restore focus to the trigger after commit"
+            );
+        });
+
+        // 2. Reopen with Space, press Home then Escape: selection stays "last", focus returns.
+        cx.simulate_keystrokes("space");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+        });
+        let popup_window = panel_slot
+            .borrow()
+            .as_ref()
+            .expect("popup window reopened")
+            .window_handle();
+        let mut popup_cx = VisualTestContext::from_window(popup_window, cx);
+        popup_cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        popup_cx.simulate_keystrokes("home escape");
+        popup_cx.run_until_parked();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(state.read(cx).selected().unwrap().value.as_ref(), "last");
+            assert!(!state.read(cx).open);
+            assert!(state.read(cx).trigger_focus.is_focused(window));
+        });
+
+        // 3. Reopen with Space, press Up then Return: wraps back to "first".
+        cx.simulate_keystrokes("space");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+        });
+        let popup_window = panel_slot
+            .borrow()
+            .as_ref()
+            .expect("popup window reopened again")
+            .window_handle();
+        let mut popup_cx = VisualTestContext::from_window(popup_window, cx);
+        popup_cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        popup_cx.simulate_keystrokes("up enter");
+        popup_cx.run_until_parked();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(state.read(cx).selected().unwrap().value.as_ref(), "first");
+            assert!(!state.read(cx).open);
+            assert!(state.read(cx).trigger_focus.is_focused(window));
+        });
+    }
+
+    #[gpui_kit::test]
+    fn select_exposes_combobox_and_active_option_to_accessibility(cx: &mut TestAppContext) {
+        let (state, cx) = harness(cx, false, false);
+        // Closed and focused: the ComboBox node itself is focused in the a11y tree.
+        cx.update(|window, cx| {
+            window.request_a11y_tree();
+            window.draw(cx).clear(cx);
+            let tree = window.a11y_tree().expect("accessibility tree");
+            let focused_node = tree
+                .nodes
+                .iter()
+                .find(|(id, _)| *id == tree.focus)
+                .map(|(_, node)| node.role());
+            assert_eq!(
+                focused_node,
+                Some(gpui_kit::Role::ComboBox),
+                "focused closed Select must expose Role::ComboBox as the focused a11y node"
+            );
+        });
+
+        // Open and press Down: the highlighted ListBoxOption ("Last") is reported as the focused a11y node.
+        cx.simulate_keystrokes("space down");
+        cx.update(|window, cx| {
+            window.request_a11y_tree();
+            window.draw(cx).clear(cx);
+            assert!(state.read(cx).open);
+            let tree = window.a11y_tree().expect("accessibility tree");
+            let focused = tree
+                .nodes
+                .iter()
+                .find(|(id, _)| *id == tree.focus)
+                .map(|(_, node)| (node.role(), node.label().map(str::to_owned)));
+            assert_eq!(
+                focused,
+                Some((gpui_kit::Role::ListBoxOption, Some("Last".to_owned()))),
+                "arrowing in an open Select must report the highlighted option as focused in the a11y tree"
+            );
+        });
     }
 }
